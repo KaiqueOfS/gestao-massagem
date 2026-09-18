@@ -1,0 +1,33 @@
+# Perfil de producao: ative com SPRING_PROFILES_ACTIVE=prod
+#
+# A diferenca para o application.yml e deliberada: aqui NENHUMA variavel
+# sensivel tem valor padrao. Se faltar qualquer uma, a aplicacao nao sobe e
+# diz qual falta — em vez de subir silenciosamente com a credencial de
+# desenvolvimento que esta versionada no repositorio.
+#
+# O caso que isto fecha: sem JWT_SECRET no ambiente, o default de dev do
+# application.yml assinaria os tokens. Como esse valor esta no Git, qualquer
+# pessoa com acesso ao codigo poderia forjar um token valido e ler prontuario.
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+
+jwt:
+  secret: ${JWT_SECRET}
+
+app:
+  cors:
+    # Lista de origens separada por virgula. Sem curinga: o access token vai
+    # em header, entao nao ha motivo para abrir a API para qualquer dominio.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}
+
+logging:
+  level:
+    root: WARN
+    com.terapia.api: ${LOG_LEVEL:INFO}
+    # Reforco do application.yml: conteudo clinico nunca deve sair em log,
+    # e o binder do Hibernate imprime parametros de query em DEBUG.
+    org.hibernate.orm.jdbc.bind: WARN

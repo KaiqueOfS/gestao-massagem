@@ -1,0 +1,155 @@
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../auth/AuthContext';
+import { SeletorDeTema } from './SeletorDeTema';
+
+/**
+ * Casca da aplicacao: navegacao + area de conteudo.
+ *
+ * No desktop a navegacao e uma coluna fixa. Abaixo de 860px ela vira gaveta,
+ * aberta por um botao na barra superior — e fecha sozinha ao navegar, para
+ * nao cobrir a tela que a terapeuta acabou de abrir.
+ */
+
+const ITENS = [
+  { para: '/', rotulo: 'Dashboard', icone: IconeDashboard, fim: true },
+  { para: '/agenda', rotulo: 'Agenda', icone: IconeAgenda },
+  { para: '/clientes', rotulo: 'Clientes', icone: IconeClientes },
+  { para: '/faturamento', rotulo: 'Faturamento', icone: IconeFaturamento },
+];
+
+export function AppShell() {
+  const { usuario, sair } = useAuth();
+  const [menuAberto, setMenuAberto] = useState(false);
+  const location = useLocation();
+
+  useEffect(() => {
+    setMenuAberto(false);
+  }, [location.pathname]);
+
+  // Escape fecha a gaveta: mesma expectativa de qualquer sobreposicao.
+  useEffect(() => {
+    if (!menuAberto) return;
+    function aoTeclar(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuAberto(false);
+    }
+    document.addEventListener('keydown', aoTeclar);
+    return () => document.removeEventListener('keydown', aoTeclar);
+  }, [menuAberto]);
+
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#conteudo">
+        Pular para o conteudo
+      </a>
+
+      <header className="topbar">
+        <button
+          type="button"
+          className="menu-btn"
+          onClick={() => setMenuAberto((aberto) => !aberto)}
+          aria-label={menuAberto ? 'Fechar menu' : 'Abrir menu'}
+          aria-expanded={menuAberto}
+          aria-controls="navegacao-principal"
+        >
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
+        <span className="topbar-brand">Terapia</span>
+        <SeletorDeTema />
+      </header>
+
+      {menuAberto && (
+        <div className="drawer-backdrop" onClick={() => setMenuAberto(false)} aria-hidden="true" />
+      )}
+
+      <nav
+        id="navegacao-principal"
+        className={`sidebar${menuAberto ? ' sidebar-open' : ''}`}
+        aria-label="Navegacao principal"
+      >
+        <div className="sidebar-brand">
+          <p className="sidebar-brand-name">Terapia</p>
+          <p className="sidebar-brand-sub">Gestao de atendimentos</p>
+        </div>
+
+        <div className="sidebar-nav">
+          {ITENS.map(({ para, rotulo, icone: Icone, fim }) => (
+            <NavLink
+              key={para}
+              to={para}
+              end={fim}
+              className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+            >
+              <Icone />
+              {rotulo}
+            </NavLink>
+          ))}
+        </div>
+
+        <div className="sidebar-footer">
+          <p className="sidebar-user">{usuario?.nome}</p>
+          <SeletorDeTema />
+          <button type="button" className="sidebar-logout" onClick={() => void sair()}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M6 14H3.5A1.5 1.5 0 0 1 2 12.5v-9A1.5 1.5 0 0 1 3.5 2H6M10.5 11 14 8l-3.5-3M14 8H6"
+                stroke="currentColor"
+                strokeWidth="1.3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            Sair
+          </button>
+        </div>
+      </nav>
+
+      <main className="app-main" id="conteudo">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+/* Icones em linha: quatro glifos simples nao justificam uma dependencia. */
+
+function IconeDashboard() {
+  return (
+    <svg className="nav-link-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <rect x="2" y="2" width="6" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="2" y="11" width="6" height="5" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="10" y="2" width="6" height="5" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="10" y="9" width="6" height="7" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
+    </svg>
+  );
+}
+
+function IconeAgenda() {
+  return (
+    <svg className="nav-link-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <rect x="2.5" y="3.5" width="13" height="12" rx="2" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M2.5 7.5h13M6 2v3M12 2v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconeClientes() {
+  return (
+    <svg className="nav-link-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <circle cx="9" cy="6.5" r="3" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M3.5 15.5c0-2.8 2.5-4.5 5.5-4.5s5.5 1.7 5.5 4.5" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconeFaturamento() {
+  return (
+    <svg className="nav-link-icon" viewBox="0 0 18 18" fill="none" aria-hidden="true">
+      <rect x="2.5" y="4.5" width="13" height="10" rx="2" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M2.5 8h13" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M5.5 11.5h3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}

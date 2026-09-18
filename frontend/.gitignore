@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.local
+*.local
+.vite/
+coverage/
+
+# Cache incremental do tsc -b: artefato de build, nao fonte.
+*.tsbuildinfo

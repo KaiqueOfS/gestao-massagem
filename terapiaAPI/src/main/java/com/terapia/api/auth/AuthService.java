@@ -1,0 +1,124 @@
+package com.terapia.api.auth;
+
+import com.terapia.api.auth.dto.LoginRequest;
+import com.terapia.api.auth.dto.LoginResponse;
+import com.terapia.api.auth.dto.RefreshRequest;
+import com.terapia.api.auth.dto.RefreshResponse;
+import com.terapia.api.auth.entity.RefreshToken;
+import com.terapia.api.auth.entity.RefreshTokenRepository;
+import com.terapia.api.common.exception.CredenciaisInvalidasException;
+import com.terapia.api.usuario.Usuario;
+import com.terapia.api.usuario.UsuarioRepository;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Regras de autenticacao:
+ *
+ * - Email inexistente e senha errada retornam a mesma mensagem para nao
+ *   revelar se um email esta cadastrado.
+ * - Rotacao de refresh token: ao chamar /refresh, o token atual e revogado
+ *   e um novo par (access + refresh) e emitido. O token anterior nao serve
+ *   mais, mesmo que ainda esteja dentro do prazo de expiracao.
+ * - Logout revoga todos os refresh tokens ativos da usuario.
+ * - Tentativas malsucedidas sao contadas pelo LoginRateLimiter: apos o limite,
+ *   novas tentativas daquele email+IP sao recusadas por alguns minutos.
+ */
+@Service
+public class AuthService {
+
+    private static final String MSG_CREDENCIAIS_INVALIDAS = "Email ou senha invalidos.";
+
+    private final UsuarioRepository usuarioRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final LoginRateLimiter rateLimiter;
+
+    public AuthService(UsuarioRepository usuarioRepository,
+            RefreshTokenRepository refreshTokenRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            LoginRateLimiter rateLimiter) {
+        this.usuarioRepository = usuarioRepository;
+        this.refreshTokenRepository = refreshTokenRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
+        this.rateLimiter = rateLimiter;
+    }
+
+    @Transactional
+    public LoginResponse login(LoginRequest request, String ip) {
+        rateLimiter.verificar(request.email(), ip);
+
+        Usuario usuario = usuarioRepository.findByEmail(request.email()).orElse(null);
+
+        if (usuario == null || !passwordEncoder.matches(request.senha(), usuario.getSenhaHash())) {
+            rateLimiter.registrarFalha(request.email(), ip);
+            throw new CredenciaisInvalidasException(MSG_CREDENCIAIS_INVALIDAS);
+        }
+
+        rateLimiter.registrarSucesso(request.email(), ip);
+
+        String accessToken = jwtService.gerarAccessToken(usuario.getEmail());
+        String refreshTokenBruto = criarRefreshToken(usuario);
+
+        return new LoginResponse(accessToken, refreshTokenBruto, usuario.getNome(), usuario.getEmail());
+    }
+
+    @Transactional
+    public RefreshResponse refresh(RefreshRequest request) {
+        String hash = jwtService.hashRefreshToken(request.refreshToken());
+
+        RefreshToken rt = refreshTokenRepository.findByTokenHash(hash)
+                .orElseThrow(() -> new CredenciaisInvalidasException("Refresh token invalido."));
+
+        if (!rt.isValido()) {
+            throw new CredenciaisInvalidasException("Refresh token expirado ou revogado.");
+        }
+
+        // Rotacao: revoga o token atual antes de emitir o novo.
+        rt.revogar();
+        refreshTokenRepository.save(rt);
+
+        String novoAccessToken = jwtService.gerarAccessToken(rt.getUsuario().getEmail());
+        String novoRefreshTokenBruto = criarRefreshToken(rt.getUsuario());
+
+        return new RefreshResponse(novoAccessToken, novoRefreshTokenBruto);
+    }
+
+    /**
+     * Encerra a sessao: revoga os refresh tokens no banco E invalida os access
+     * tokens ja emitidos. Sem a segunda parte, o access token — que e
+     * stateless — continuaria abrindo prontuario por ate 15 minutos depois de
+     * a terapeuta sair.
+     */
+    @Transactional
+    public void logout(String refreshTokenBruto) {
+        String hash = jwtService.hashRefreshToken(refreshTokenBruto);
+        refreshTokenRepository.findByTokenHash(hash).ifPresent(rt -> {
+            Usuario usuario = rt.getUsuario();
+            refreshTokenRepository.revogarTodosDoUsuario(usuario.getId());
+            usuario.invalidarTokensAnteriores();
+            usuarioRepository.save(usuario);
+        });
+    }
+
+    // -------------------------------------------------------------------------
+
+    private String criarRefreshToken(Usuario usuario) {
+        String tokenBruto = jwtService.gerarRefreshToken();
+        String hash = jwtService.hashRefreshToken(tokenBruto);
+        long expiracaoMs = jwtService.getRefreshExpiracaoMs();
+        LocalDateTime expiraEm = LocalDateTime.now()
+                .plus(expiracaoMs, ChronoUnit.MILLIS);
+
+        RefreshToken rt = new RefreshToken(usuario, hash, expiraEm);
+        refreshTokenRepository.save(rt);
+
+        return tokenBruto;
+    }
+}

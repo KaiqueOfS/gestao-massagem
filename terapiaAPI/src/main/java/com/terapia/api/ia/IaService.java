@@ -1,0 +1,167 @@
+package com.terapia.api.ia;
+
+import com.terapia.api.ia.dto.StatusIaResponse;
+import com.terapia.api.ia.dto.SugestaoPlanoRequest;
+import com.terapia.api.ia.dto.SugestaoPlanoResponse;
+import com.terapia.api.ia.dto.SugestaoResponse;
+import com.terapia.api.ia.dto.SugestaoTecnicasRequest;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+/**
+ * Assistencia por IA.
+ *
+ * Regra do produto: a IA sugere, a terapeuta decide. Por isso este service
+ * NAO escreve em prontuario nem em plano terapeutico — ele so devolve texto
+ * para a tela. Gravar continua sendo um POST/PUT explicito feito pela
+ * terapeuta depois de revisar.
+ *
+ * Nenhum dado clinico enviado ou recebido e persistido ou registrado em log.
+ */
+@Service
+public class IaService {
+
+    private static final String INSTRUCAO_TECNICAS = """
+            Voce apoia uma terapeuta corporal experiente no registro de prontuario.
+            A partir da queixa relatada, sugira tecnicas manuais e regioes/musculos
+            a trabalhar na sessao.
+
+            Regras:
+            - Escreva em portugues do Brasil, em no maximo 5 linhas.
+            - Liste tecnicas e regioes de forma direta, separadas por ponto final.
+            - Nao faca diagnostico medico nem prescreva medicamento.
+            - Nao afirme certezas clinicas: o texto e um ponto de partida que a
+              terapeuta vai revisar e editar.
+            - Se a queixa for vaga demais, diga que informacoes faltam.
+            """;
+
+    private static final String INSTRUCAO_PLANO = """
+            Voce apoia uma terapeuta corporal experiente a esbocar um plano de
+            tratamento a partir da avaliacao que ela informou.
+
+            Responda SOMENTE com um objeto JSON valido, sem cercas de markdown e
+            sem texto antes ou depois, exatamente neste formato:
+
+            {
+              "frequencia": "string",
+              "terapia": {
+                "modalidade": "string",
+                "objetivo": "string",
+                "tecnicas": ["string"],
+                "regioes": ["string"],
+                "duracaoSugerida": "string",
+                "justificativa": "string",
+                "pontosDeAtencao": ["string"],
+                "alternativas": ["string"]
+              },
+              "metas": ["string"]
+            }
+
+            Conteudo de cada campo:
+            - frequencia: ritmo de acompanhamento sugerido (ex.: "1 a 2 sessoes por semana").
+            - modalidade: a abordagem principal sugerida.
+            - objetivo: o que essa abordagem busca alcancar.
+            - tecnicas: ate 6 tecnicas a considerar.
+            - regioes: ate 6 regioes do corpo que podem receber atencao.
+            - duracaoSugerida: horizonte de reavaliacao (ex.: "reavaliar apos 4 sessoes").
+            - justificativa: por que esta sugestao apareceu, citando o que foi informado.
+            - pontosDeAtencao: ate 4 pontos que a terapeuta deve avaliar por conta propria.
+            - metas: 3 a 5 metas de tratamento; a primeira e a principal.
+
+            Regras de conteudo:
+            - Escreva em portugues do Brasil, direto, sem linguagem de marketing.
+            - NAO faca diagnostico. NAO prescreva medicamento.
+            - NAO apresente hipotese como certeza. Onde os dados nao permitirem
+              concluir, escreva explicitamente que depende de avaliacao presencial.
+            - Se as informacoes forem insuficientes para algum campo, use string
+              vazia ou lista vazia em vez de inventar.
+            - Tudo aqui e sugestao: quem decide a conduta e a terapeuta.
+            """;
+
+    private final ClaudeClient claudeClient;
+    private final LeitorDeSugestaoDePlano leitor;
+    private final int maxChamadasPorHora;
+    private final int maxTokensPlano;
+    private final Deque<Instant> chamadas = new ArrayDeque<>();
+
+    public IaService(ClaudeClient claudeClient,
+            LeitorDeSugestaoDePlano leitor,
+            @Value("${ia.max-chamadas-por-hora:60}") int maxChamadasPorHora,
+            // A sugestao de plano e estruturada e bem mais longa que a de
+            // tecnicas; cortar no teto padrao truncaria o JSON no meio.
+            @Value("${ia.max-tokens-plano:1600}") int maxTokensPlano) {
+        this.claudeClient = claudeClient;
+        this.leitor = leitor;
+        this.maxChamadasPorHora = maxChamadasPorHora;
+        this.maxTokensPlano = maxTokensPlano;
+    }
+
+    public StatusIaResponse status() {
+        if (!claudeClient.configurado()) {
+            return new StatusIaResponse(false,
+                    "Assistencia por IA nao configurada. As telas funcionam normalmente em modo manual.");
+        }
+        return new StatusIaResponse(true, null);
+    }
+
+    public SugestaoResponse sugerirTecnicas(SugestaoTecnicasRequest req) {
+        registrarChamada();
+
+        StringBuilder prompt = new StringBuilder("Queixa relatada pelo paciente:\n")
+                .append(req.queixa().trim());
+        if (req.terapiaIndicada() != null && !req.terapiaIndicada().isBlank()) {
+            prompt.append("\n\nTerapia principal deste paciente: ").append(req.terapiaIndicada().trim());
+        }
+
+        return SugestaoResponse.de(
+                claudeClient.completar(INSTRUCAO_TECNICAS, prompt.toString()),
+                claudeClient.getModelo());
+    }
+
+    public SugestaoPlanoResponse sugerirPlano(SugestaoPlanoRequest req) {
+        registrarChamada();
+
+        StringBuilder prompt = new StringBuilder("Queixa principal:\n")
+                .append(req.queixaPrincipal().trim())
+                .append("\n\nNivel de dor relatado: ").append(req.nivelDor()).append(" de 10.");
+
+        acrescentar(prompt, "Terapia indicada pela terapeuta", req.terapiaIndicada());
+        acrescentar(prompt, "Regioes do corpo", req.regioesCorporais());
+        acrescentar(prompt, "Sintomas", req.sintomas());
+        acrescentar(prompt, "Frequencia dos sintomas", req.frequenciaSintomas());
+        acrescentar(prompt, "Observacoes da terapeuta", req.observacoes());
+
+        String bruto = claudeClient.completar(INSTRUCAO_PLANO, prompt.toString(), maxTokensPlano);
+        return leitor.ler(bruto, claudeClient.getModelo());
+    }
+
+    /** Só entra no prompt o que a terapeuta preencheu de fato. */
+    private void acrescentar(StringBuilder prompt, String rotulo, String valor) {
+        if (valor != null && !valor.isBlank()) {
+            prompt.append("\n").append(rotulo).append(": ").append(valor.trim());
+        }
+    }
+
+    /**
+     * Teto de chamadas por hora. O sistema tem uma unica usuaria, entao o
+     * contador em memoria basta — o objetivo e conter custo acidental (um
+     * loop na interface, um clique repetido), nao defender de um atacante,
+     * que ja passaria antes pela autenticacao.
+     */
+    private synchronized void registrarChamada() {
+        Instant limite = Instant.now().minus(Duration.ofHours(1));
+        while (!chamadas.isEmpty() && chamadas.peekFirst().isBefore(limite)) {
+            chamadas.pollFirst();
+        }
+        if (chamadas.size() >= maxChamadasPorHora) {
+            throw new IaIndisponivelException(
+                    "Limite de sugestoes por hora atingido. Escreva o registro manualmente "
+                    + "ou tente novamente mais tarde.");
+        }
+        chamadas.addLast(Instant.now());
+    }
+}
