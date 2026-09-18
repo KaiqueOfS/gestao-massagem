@@ -1,0 +1,345 @@
+/*
+ * Design System do Terapia — tokens.
+ *
+ * Duas camadas, e a distinção entre elas é o que faz os dois temas
+ * funcionarem:
+ *
+ * 1. PALETA — as cores cruas da identidade. Nunca são usadas direto por um
+ *    componente. Existem só para alimentar a camada 2.
+ *
+ * 2. TOKENS SEMÂNTICOS — dizem o PAPEL da cor (fundo, superfície, texto,
+ *    acento, borda), não o tom. Todo componente usa apenas estes. Trocar de
+ *    tema é redefinir esta camada; nenhum componente precisa saber disso.
+ *
+ * Se um arquivo de componente referenciar --sage ou --cream direto, é bug:
+ * aquele ponto da interface vai ficar errado em um dos dois temas.
+ *
+ * Tema: `data-tema="claro"` ou `data-tema="escuro"` no <html>. Sem o atributo,
+ * segue a preferência do sistema operacional.
+ */
+
+:root {
+  /* ======================================================================
+     1. PALETA — identidade visual. Não usar direto nos componentes.
+     ====================================================================== */
+
+  /* Verde sage: a cor do produto. */
+  --p-sage-900: #2d4537;
+  --p-sage-800: #3e5e4c;
+  --p-sage-700: #4e7a5e;
+  --p-sage-600: #6b8f78;
+  --p-sage-400: #9bbda9;
+  --p-sage-300: #b9d4c4;
+  /* Sage luminoso: só o modo escuro usa, e com parcimônia. */
+  --p-sage-brilho: #86e0a8;
+  --p-sage-solido-escuro: #8fcba4;
+
+  /* Neutros quentes: cream e pedra no claro, tintas esverdeadas no escuro. */
+  --p-cream: #f8f5ef;
+  --p-stone-100: #efece4;
+  --p-stone-200: #e8e3d8;
+  --p-stone-300: #d4cdbf;
+  --p-branco: #ffffff;
+
+  --p-ink-1000: #0c0e0c;
+  --p-ink-950: #101210;
+  --p-ink-900: #141714;
+  --p-ink-850: #181b18;
+  --p-ink-800: #1f2320;
+  --p-ink-700: #2a2f2a;
+  --p-ink-600: #3b423c;
+  --p-ink-500: #565d57;
+
+  --p-tinta: #1a1a1a;
+  --p-tinta-suave: #2e2e2e;
+  --p-cinza-600: #6b6b6b;
+  --p-cinza-700: #5f5f5f;
+  --p-cinza-400: #8a8a8a;
+
+  --p-creme-texto: #eceae3;
+  --p-creme-texto-suave: #9ba298;
+  --p-creme-texto-sutil: #838a81;
+
+  /* Estados. Tons terrosos no claro; versões mais luminosas no escuro, para
+     manter contraste sem virar semáforo. */
+  --p-perigo: #8b4a3a;
+  --p-perigo-claro: #e09484;
+  --p-alerta: #7a5a20;
+  --p-alerta-claro: #dcb463;
+  --p-info: #3a5a8b;
+  --p-info-claro: #8fb0e0;
+
+  /* ======================================================================
+     2. TOKENS SEMÂNTICOS — modo claro (padrão)
+     ====================================================================== */
+
+  /* Superfícies, da mais funda para a mais elevada. */
+  --bg: var(--p-cream);
+  --superficie: var(--p-branco);
+  --superficie-elevada: var(--p-branco);
+  --superficie-afundada: var(--p-cream);
+  --superficie-sutil: var(--p-stone-100);
+  /* Hover: escurece um passo no claro, clareia um passo no escuro. */
+  --superficie-hover: #f3f0e9;
+
+  /* Navegação: barra escura sobre conteúdo claro é a assinatura da proposta. */
+  --nav-bg: var(--p-tinta);
+  --nav-texto: var(--p-branco);
+  --nav-texto-suave: rgba(255, 255, 255, 0.55);
+  --nav-texto-sutil: rgba(255, 255, 255, 0.58);
+  --nav-borda: rgba(255, 255, 255, 0.08);
+  --nav-hover: rgba(255, 255, 255, 0.05);
+  --nav-ativo-bg: rgba(107, 143, 120, 0.22);
+  --nav-ativo-texto: var(--p-branco);
+  --nav-ativo-marca: var(--p-sage-400);
+  /* Marca d'agua do login: presente, nunca competindo com o texto. */
+  --marca-dagua: rgba(255, 255, 255, 0.035);
+  /* Painel do login: precisa de um degrau visivel contra a lateral escura
+     nos DOIS temas — no claro o cream contra o ink, no escuro uma superficie
+     acima do preto da lateral. */
+  --login-painel-bg: var(--p-cream);
+
+  /* Texto. Contraste verificado sobre --bg e --superficie (WCAG AA). */
+  --texto: var(--p-tinta);
+  --texto-forte: var(--p-tinta);
+  --texto-suave: var(--p-cinza-600);
+  --texto-sutil: var(--p-cinza-700);
+  --texto-placeholder: var(--p-cinza-400);
+  --texto-sobre-acento: var(--p-branco);
+
+  --borda: var(--p-stone-200);
+  --borda-forte: var(--p-stone-300);
+
+  /* Acento. --acento é para texto e ícone; --acento-solido é para preenchimento. */
+  --acento: var(--p-sage-800);
+  --acento-solido: var(--p-sage-800);
+  --acento-solido-hover: var(--p-sage-900);
+  --acento-suave: var(--p-sage-600);
+  --acento-lavagem: rgba(107, 143, 120, 0.1);
+  --acento-lavagem-forte: rgba(107, 143, 120, 0.18);
+  /* No claro não há brilho: o "luminoso" do escuro vira o sage sólido aqui. */
+  --brilho: var(--p-sage-600);
+  --brilho-halo: rgba(107, 143, 120, 0.22);
+
+  --perigo: var(--p-perigo);
+  --perigo-lavagem: rgba(139, 74, 58, 0.1);
+  --alerta: var(--p-alerta);
+  --alerta-lavagem: rgba(200, 160, 80, 0.14);
+  --info: var(--p-info);
+  --info-lavagem: rgba(80, 120, 200, 0.1);
+
+  --neutro-lavagem: var(--p-stone-200);
+  --neutro-texto: var(--p-cinza-700);
+
+  --shadow-sm: 0 1px 2px rgba(26, 26, 26, 0.04);
+  --shadow: 0 4px 24px rgba(26, 26, 26, 0.06);
+  --shadow-lg: 0 16px 48px rgba(26, 26, 26, 0.12);
+  --ring: 0 0 0 3px var(--brilho-halo);
+  --cortina: rgba(26, 26, 26, 0.45);
+
+  --esqueleto-de: var(--p-stone-200);
+  --esqueleto-para: var(--p-stone-100);
+
+  /* ======================================================================
+     3. TIPOGRAFIA
+     ====================================================================== */
+
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
+
+  --text-xs: 0.6875rem; /* 11px — metadados e rótulos */
+  --text-sm: 0.8125rem; /* 13px — apoio */
+  --text-base: 0.875rem; /* 14px — corpo da interface */
+  --text-md: 1rem; /* 16px — inputs (evita zoom no iOS) */
+  --text-lg: 1.25rem;
+  --text-xl: 1.625rem;
+  --text-2xl: 2.25rem;
+
+  --tracking-eyebrow: 0.14em;
+
+  /* ======================================================================
+     4. ESPAÇAMENTO, FORMA E MOVIMENTO
+     ====================================================================== */
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 18px;
+  --radius-pill: 100px;
+
+  --sidebar-width: 236px;
+  --topbar-height: 60px;
+  --content-max: 1120px;
+
+  --transition: 0.16s ease;
+  --z-modal: 100;
+  --z-toast: 200;
+}
+
+/* ========================================================================
+   MODO ESCURO
+   ========================================================================
+
+   Não é a inversão do claro. É a mesma identidade em outro registro: o sage
+   continua sendo a cor do produto, só que agora precisa de mais luz para
+   sobreviver ao fundo escuro.
+
+   O brilho (sage luminoso) é deliberadamente restrito a marcadores pequenos
+   — anel de foco, indicador de navegação ativa, ponto da IA, barra de
+   progresso, preenchimento de botão primário. Usado em área grande, viraria
+   o "dashboard futurista" que o produto não é.
+
+   Os fundos têm um leve viés verde em vez de cinza neutro: mantém o
+   parentesco com a paleta clara e evita a aparência de terminal.
+   ======================================================================== */
+
+:root[data-tema='escuro'] {
+  --bg: var(--p-ink-950);
+  --superficie: var(--p-ink-850);
+  --superficie-elevada: var(--p-ink-800);
+  --superficie-afundada: var(--p-ink-1000);
+  --superficie-sutil: var(--p-ink-900);
+  --superficie-hover: #20241f;
+
+  /* A navegação afunda em vez de subir: no escuro, o contraste que separa
+     as zonas vem da profundidade, não de uma faixa clara. */
+  --nav-bg: var(--p-ink-1000);
+  --nav-texto: var(--p-creme-texto);
+  --nav-texto-suave: rgba(236, 234, 227, 0.58);
+  --nav-texto-sutil: rgba(236, 234, 227, 0.56);
+  --nav-borda: rgba(236, 234, 227, 0.09);
+  --nav-hover: rgba(236, 234, 227, 0.06);
+  --nav-ativo-bg: rgba(134, 224, 168, 0.14);
+  --nav-ativo-texto: var(--p-branco);
+  --nav-ativo-marca: var(--p-sage-brilho);
+  --marca-dagua: rgba(134, 224, 168, 0.045);
+  --login-painel-bg: var(--p-ink-850);
+
+  --texto: var(--p-creme-texto);
+  --texto-forte: var(--p-branco);
+  --texto-suave: var(--p-creme-texto-suave);
+  --texto-sutil: var(--p-creme-texto-sutil);
+  --texto-placeholder: var(--p-ink-500);
+  --texto-sobre-acento: var(--p-ink-1000);
+
+  --borda: var(--p-ink-700);
+  --borda-forte: var(--p-ink-600);
+
+  --acento: var(--p-sage-400);
+  --acento-solido: var(--p-sage-solido-escuro);
+  --acento-solido-hover: var(--p-sage-300);
+  --acento-suave: var(--p-sage-600);
+  --acento-lavagem: rgba(134, 224, 168, 0.12);
+  --acento-lavagem-forte: rgba(134, 224, 168, 0.2);
+  --brilho: var(--p-sage-brilho);
+  --brilho-halo: rgba(134, 224, 168, 0.28);
+
+  --perigo: var(--p-perigo-claro);
+  --perigo-lavagem: rgba(224, 148, 132, 0.14);
+  --alerta: var(--p-alerta-claro);
+  --alerta-lavagem: rgba(220, 180, 99, 0.14);
+  --info: var(--p-info-claro);
+  --info-lavagem: rgba(143, 176, 224, 0.14);
+
+  --neutro-lavagem: rgba(236, 234, 227, 0.08);
+  --neutro-texto: var(--p-creme-texto-suave);
+
+  /* Sombra quase não aparece sobre fundo escuro; a elevação vem da cor da
+     superfície. Mantemos um halo sutil só para separar camadas sobrepostas. */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.6);
+  --cortina: rgba(6, 8, 6, 0.7);
+
+  --esqueleto-de: var(--p-ink-800);
+  --esqueleto-para: var(--p-ink-700);
+
+  color-scheme: dark;
+}
+
+/* Sem escolha explícita, segue o sistema operacional. Guardado por
+   :not([data-tema='claro']) para que a escolha manual do claro vença. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) {
+    --bg: var(--p-ink-950);
+    --superficie: var(--p-ink-850);
+    --superficie-elevada: var(--p-ink-800);
+    --superficie-afundada: var(--p-ink-1000);
+    --superficie-sutil: var(--p-ink-900);
+  --superficie-hover: #20241f;
+
+    --nav-bg: var(--p-ink-1000);
+    --nav-texto: var(--p-creme-texto);
+    --nav-texto-suave: rgba(236, 234, 227, 0.58);
+    --nav-texto-sutil: rgba(236, 234, 227, 0.56);
+    --nav-borda: rgba(236, 234, 227, 0.09);
+    --nav-hover: rgba(236, 234, 227, 0.06);
+    --nav-ativo-bg: rgba(134, 224, 168, 0.14);
+    --nav-ativo-texto: var(--p-branco);
+    --nav-ativo-marca: var(--p-sage-brilho);
+  --marca-dagua: rgba(134, 224, 168, 0.045);
+  --login-painel-bg: var(--p-ink-850);
+
+    --texto: var(--p-creme-texto);
+    --texto-forte: var(--p-branco);
+    --texto-suave: var(--p-creme-texto-suave);
+    --texto-sutil: var(--p-creme-texto-sutil);
+    --texto-placeholder: var(--p-ink-500);
+    --texto-sobre-acento: var(--p-ink-1000);
+
+    --borda: var(--p-ink-700);
+    --borda-forte: var(--p-ink-600);
+
+    --acento: var(--p-sage-400);
+    --acento-solido: var(--p-sage-solido-escuro);
+    --acento-solido-hover: var(--p-sage-300);
+    --acento-suave: var(--p-sage-600);
+    --acento-lavagem: rgba(134, 224, 168, 0.12);
+    --acento-lavagem-forte: rgba(134, 224, 168, 0.2);
+    --brilho: var(--p-sage-brilho);
+    --brilho-halo: rgba(134, 224, 168, 0.28);
+
+    --perigo: var(--p-perigo-claro);
+    --perigo-lavagem: rgba(224, 148, 132, 0.14);
+    --alerta: var(--p-alerta-claro);
+    --alerta-lavagem: rgba(220, 180, 99, 0.14);
+    --info: var(--p-info-claro);
+    --info-lavagem: rgba(143, 176, 224, 0.14);
+
+    --neutro-lavagem: rgba(236, 234, 227, 0.08);
+    --neutro-texto: var(--p-creme-texto-suave);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow: 0 4px 24px rgba(0, 0, 0, 0.45);
+    --shadow-lg: 0 18px 50px rgba(0, 0, 0, 0.6);
+    --cortina: rgba(6, 8, 6, 0.7);
+
+    --esqueleto-de: var(--p-ink-800);
+    --esqueleto-para: var(--p-ink-700);
+
+    color-scheme: dark;
+  }
+}
+
+/* Respeita quem pediu menos movimento no sistema operacional. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

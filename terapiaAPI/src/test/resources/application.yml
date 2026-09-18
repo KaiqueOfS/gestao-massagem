@@ -1,0 +1,37 @@
+# Banco exclusivo dos testes (docker/initdb/01-create-test-db.sql).
+# Nenhum teste toca o banco de desenvolvimento.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/terapia_test
+    username: terapia
+    password: terapia_dev_only
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+jwt:
+  secret: terapia-test-secret-1234567890-abc
+  expiration-ms: 900000
+  refresh-expiration-ms: 604800000
+
+app:
+  cors:
+    allowed-origins: http://localhost:5173
+  login:
+    # Limite alto nos testes: varios casos fazem login errado de proposito e
+    # nao devem esbarrar no bloqueio uns dos outros.
+    max-tentativas: 50
+    bloqueio-minutos: 1
+
+ia:
+  # Sem chave: nenhum teste chama a API externa de verdade.
+  api-key: ""
+
+# Desabilitado para nao criar usuario automatico em testes.
+ADMIN_BOOTSTRAP_EMAIL: ""
+ADMIN_BOOTSTRAP_PASSWORD: ""
+

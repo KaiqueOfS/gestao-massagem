@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: terapia-postgres
+    environment:
+      POSTGRES_DB: terapia
+      POSTGRES_USER: terapia
+      POSTGRES_PASSWORD: terapia_dev_only
+    # 5432 no host ja esta ocupada pelo Postgres do Motolize; este container
+    # publica em 5433 e o application.yml usa DB_PORT com esse mesmo default.
+    ports:
+      - "5433:5432"
+    volumes:
+      - terapia-postgres-data:/var/lib/postgresql/data
+      # Cria o banco terapia_test na primeira subida do volume (ver README).
+      - ./docker/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terapia -d terapia"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  terapia-postgres-data:

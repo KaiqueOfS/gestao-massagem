@@ -1,0 +1,35 @@
+# Arquivos de IDE na raiz do projeto. Os .gitignore de terapiaAPI/ e frontend/
+# so valem dentro das proprias pastas — sem esta linha, .idea/ da raiz entraria
+# no repositorio num `git init` feito aqui.
+.idea/
+.vscode/
+*.iml
+
+# Nunca versionar segredo. Cada subprojeto tambem ignora o seu.
+.env
+.env.local
+**/.env
+.env.*
+!.env.example
+
+# Saidas de build e dependencias
+target/
+dist/
+node_modules/
+coverage/
+*.class
+
+.DS_Store
+Thumbs.db
+*.log
+
+# Dados locais: dumps, backups e bancos em arquivo. O projeto lida com dados
+# de saude — nenhum dump ou backup pode entrar no repositorio. Os unicos .sql
+# versionados sao as migrations do Flyway e o script de init do Postgres.
+*.sql
+!terapiaAPI/src/main/resources/db/migration/*.sql
+!terapiaAPI/docker/initdb/*.sql
+*.dump
+*.bak
+*.sqlite
+*.db

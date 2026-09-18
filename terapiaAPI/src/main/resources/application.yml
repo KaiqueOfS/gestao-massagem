@@ -1,0 +1,66 @@
+spring:
+  application:
+    name: terapia-api
+
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:terapia}
+    username: ${DB_USER:terapia}
+    password: ${DB_PASSWORD:terapia_dev_only}
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+server:
+  port: ${SERVER_PORT:8082}
+  error:
+    # A pagina de erro padrao do Spring vaza stacktrace e mensagem interna.
+    # Todos os erros da API passam pelo GlobalExceptionHandler.
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+jwt:
+  # Default apenas para desenvolvimento. Deve ser sobrescrito por variavel de
+  # ambiente em qualquer ambiente real (Railway).
+  secret: ${JWT_SECRET:terapia-dev-secret-troque-isto-em-producao-1234567890}
+  # Access token curto: o refresh token e quem sustenta a sessao longa.
+  expiration-ms: ${JWT_EXPIRATION_MS:900000}
+  refresh-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+
+app:
+  cors:
+    # Porta padrao do Vite em desenvolvimento. Lista separada por virgula,
+    # sobrescrivel via variavel de ambiente para incluir o dominio da Vercel.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  login:
+    # Bloqueio temporario por email+IP apos tentativas malsucedidas.
+    max-tentativas: ${LOGIN_MAX_TENTATIVAS:5}
+    bloqueio-minutos: ${LOGIN_BLOQUEIO_MINUTOS:15}
+
+ia:
+  # Sem chave, a assistencia por IA fica desligada e o sistema opera em modo
+  # manual: /api/ia/status devolve disponivel=false e a interface esconde os
+  # botoes de sugestao. Nenhuma outra funcionalidade depende disto.
+  api-key: ${ANTHROPIC_API_KEY:}
+  base-url: ${IA_BASE_URL:https://api.anthropic.com}
+  modelo: ${IA_MODELO:claude-sonnet-5}
+  max-tokens: ${IA_MAX_TOKENS:700}
+  timeout-segundos: ${IA_TIMEOUT_SEGUNDOS:30}
+  max-chamadas-por-hora: ${IA_MAX_CHAMADAS_POR_HORA:60}
+
+logging:
+  level:
+    com.terapia.api: ${LOG_LEVEL:INFO}
+    # Conteudo de prontuario e plano nunca deve aparecer em log. Manter o
+    # binder do Hibernate em WARN evita que parametros de query (que incluem
+    # texto clinico) sejam impressos em DEBUG por engano.
+    org.hibernate.orm.jdbc.bind: WARN
