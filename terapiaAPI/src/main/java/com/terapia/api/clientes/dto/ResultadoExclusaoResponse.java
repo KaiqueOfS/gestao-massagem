@@ -6,8 +6,8 @@ public record ResultadoExclusaoResponse(ResultadoExclusao resultado, String mens
 
     public static ResultadoExclusaoResponse de(ResultadoExclusao resultado) {
         String mensagem = resultado == ResultadoExclusao.EXCLUIDO
-                ? "Cliente excluido."
-                : "Cliente possui historico de atendimentos e foi inativado em vez de excluido.";
+                ? "Cliente excluído."
+                : "Cliente possui histórico de atendimentos e foi inativado em vez de excluído.";
         return new ResultadoExclusaoResponse(resultado, mensagem);
     }
 }

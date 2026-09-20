@@ -73,4 +73,17 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, UUID> 
                AND NOT EXISTS (SELECT 1 FROM Prontuario p WHERE p.agendamento = a)
             """)
     long contarConcluidosSemProntuario();
+
+    /**
+     * As mesmas pendencias, listadas: o numero sozinho nao diz qual sessao
+     * registrar. Mais antigas primeiro — quanto mais tempo passa, mais o
+     * registro depende de memoria.
+     */
+    @Query("""
+            SELECT a FROM Agendamento a JOIN FETCH a.cliente
+             WHERE a.status = com.terapia.api.agendamentos.StatusAgendamento.CONCLUIDO
+               AND NOT EXISTS (SELECT 1 FROM Prontuario p WHERE p.agendamento = a)
+             ORDER BY a.data, a.hora
+            """)
+    List<Agendamento> findConcluidosSemProntuario(org.springframework.data.domain.Pageable pageable);
 }

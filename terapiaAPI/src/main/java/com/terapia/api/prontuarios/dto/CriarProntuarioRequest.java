@@ -5,6 +5,6 @@ import jakarta.validation.constraints.NotNull;
 import java.util.UUID;
 
 public record CriarProntuarioRequest(
-        @NotNull(message = "Agendamento e obrigatorio.") UUID agendamentoId,
-        @NotNull(message = "Dados do prontuario sao obrigatorios.") @Valid SalvarProntuarioRequest dados
+        @NotNull(message = "Agendamento é obrigatório.") UUID agendamentoId,
+        @NotNull(message = "Dados do prontuário são obrigatórios.") @Valid SalvarProntuarioRequest dados
 ) {}

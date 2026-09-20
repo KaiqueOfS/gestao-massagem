@@ -39,6 +39,10 @@
   --p-stone-100: #efece4;
   --p-stone-200: #e8e3d8;
   --p-stone-300: #d4cdbf;
+  /* Borda de controle: o menor tom de pedra que ainda separa o campo do
+     fundo branco a 3:1 (WCAG 1.4.11). */
+  --p-stone-500: #968e7f;
+  --p-stone-hover: #f3f0e9;
   --p-branco: #ffffff;
 
   --p-ink-1000: #0c0e0c;
@@ -49,12 +53,16 @@
   --p-ink-700: #2a2f2a;
   --p-ink-600: #3b423c;
   --p-ink-500: #565d57;
+  /* Borda de controle no escuro: 3:1 contra a superficie dos campos. */
+  --p-ink-450: #646c65;
+  --p-ink-hover: #20241f;
 
   --p-tinta: #1a1a1a;
   --p-tinta-suave: #2e2e2e;
   --p-cinza-600: #6b6b6b;
   --p-cinza-700: #5f5f5f;
-  --p-cinza-400: #8a8a8a;
+  /* Placeholder: 4.7:1 sobre branco — legivel sem parecer valor digitado. */
+  --p-cinza-500: #737373;
 
   --p-creme-texto: #eceae3;
   --p-creme-texto-suave: #9ba298;
@@ -80,7 +88,7 @@
   --superficie-afundada: var(--p-cream);
   --superficie-sutil: var(--p-stone-100);
   /* Hover: escurece um passo no claro, clareia um passo no escuro. */
-  --superficie-hover: #f3f0e9;
+  --superficie-hover: var(--p-stone-hover);
 
   /* Navegação: barra escura sobre conteúdo claro é a assinatura da proposta. */
   --nav-bg: var(--p-tinta);
@@ -104,11 +112,14 @@
   --texto-forte: var(--p-tinta);
   --texto-suave: var(--p-cinza-600);
   --texto-sutil: var(--p-cinza-700);
-  --texto-placeholder: var(--p-cinza-400);
+  --texto-placeholder: var(--p-cinza-500);
   --texto-sobre-acento: var(--p-branco);
 
   --borda: var(--p-stone-200);
   --borda-forte: var(--p-stone-300);
+  /* Contorno de campo e de escolha: precisa ser percebido como controle
+     (3:1), enquanto --borda so separa superficies e pode ser sutil. */
+  --borda-controle: var(--p-stone-500);
 
   /* Acento. --acento é para texto e ícone; --acento-solido é para preenchimento. */
   --acento: var(--p-sage-800);
@@ -123,6 +134,7 @@
 
   --perigo: var(--p-perigo);
   --perigo-lavagem: rgba(139, 74, 58, 0.1);
+  --perigo-borda: rgba(139, 74, 58, 0.45);
   --alerta: var(--p-alerta);
   --alerta-lavagem: rgba(200, 160, 80, 0.14);
   --info: var(--p-info);
@@ -210,7 +222,7 @@
   --superficie-elevada: var(--p-ink-800);
   --superficie-afundada: var(--p-ink-1000);
   --superficie-sutil: var(--p-ink-900);
-  --superficie-hover: #20241f;
+  --superficie-hover: var(--p-ink-hover);
 
   /* A navegação afunda em vez de subir: no escuro, o contraste que separa
      as zonas vem da profundidade, não de uma faixa clara. */
@@ -230,11 +242,12 @@
   --texto-forte: var(--p-branco);
   --texto-suave: var(--p-creme-texto-suave);
   --texto-sutil: var(--p-creme-texto-sutil);
-  --texto-placeholder: var(--p-ink-500);
+  --texto-placeholder: var(--p-creme-texto-sutil);
   --texto-sobre-acento: var(--p-ink-1000);
 
   --borda: var(--p-ink-700);
   --borda-forte: var(--p-ink-600);
+  --borda-controle: var(--p-ink-450);
 
   --acento: var(--p-sage-400);
   --acento-solido: var(--p-sage-solido-escuro);
@@ -247,6 +260,7 @@
 
   --perigo: var(--p-perigo-claro);
   --perigo-lavagem: rgba(224, 148, 132, 0.14);
+  --perigo-borda: rgba(224, 148, 132, 0.45);
   --alerta: var(--p-alerta-claro);
   --alerta-lavagem: rgba(220, 180, 99, 0.14);
   --info: var(--p-info-claro);
@@ -277,7 +291,7 @@
     --superficie-elevada: var(--p-ink-800);
     --superficie-afundada: var(--p-ink-1000);
     --superficie-sutil: var(--p-ink-900);
-  --superficie-hover: #20241f;
+  --superficie-hover: var(--p-ink-hover);
 
     --nav-bg: var(--p-ink-1000);
     --nav-texto: var(--p-creme-texto);
@@ -295,11 +309,12 @@
     --texto-forte: var(--p-branco);
     --texto-suave: var(--p-creme-texto-suave);
     --texto-sutil: var(--p-creme-texto-sutil);
-    --texto-placeholder: var(--p-ink-500);
+    --texto-placeholder: var(--p-creme-texto-sutil);
     --texto-sobre-acento: var(--p-ink-1000);
 
     --borda: var(--p-ink-700);
     --borda-forte: var(--p-ink-600);
+    --borda-controle: var(--p-ink-450);
 
     --acento: var(--p-sage-400);
     --acento-solido: var(--p-sage-solido-escuro);
@@ -312,6 +327,7 @@
 
     --perigo: var(--p-perigo-claro);
     --perigo-lavagem: rgba(224, 148, 132, 0.14);
+    --perigo-borda: rgba(224, 148, 132, 0.45);
     --alerta: var(--p-alerta-claro);
     --alerta-lavagem: rgba(220, 180, 99, 0.14);
     --info: var(--p-info-claro);

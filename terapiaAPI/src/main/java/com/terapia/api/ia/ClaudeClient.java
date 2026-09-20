@@ -79,7 +79,7 @@ public class ClaudeClient {
     public String completar(String instrucaoSistema, String prompt, int tetoDeTokens) {
         if (!configurado()) {
             throw new IaIndisponivelException(
-                    "A assistencia por IA nao esta configurada neste ambiente.");
+                    "A assistência por IA não está configurada neste ambiente.");
         }
 
         Map<String, Object> corpo = Map.of(
@@ -98,8 +98,8 @@ public class ClaudeClient {
             } catch (RestClientException e2) {
                 log.warn("IA indisponivel apos nova tentativa: {}", e2.getClass().getSimpleName());
                 throw new IaIndisponivelException(
-                        "Nao foi possivel falar com a IA agora. Escreva o registro manualmente "
-                        + "e tente a sugestao mais tarde.");
+                        "Não foi possível falar com a IA agora. Escreva o registro manualmente "
+                        + "e tente a sugestão mais tarde.");
             }
         }
     }
@@ -133,7 +133,7 @@ public class ClaudeClient {
         }
         String resultado = texto.toString().trim();
         if (resultado.isEmpty()) {
-            throw new IaIndisponivelException("A IA nao produziu texto para esta solicitacao.");
+            throw new IaIndisponivelException("A IA não produziu texto para esta solicitação.");
         }
         return resultado;
     }

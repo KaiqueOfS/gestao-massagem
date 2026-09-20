@@ -14,9 +14,7 @@ import { EditorProntuario } from './EditorProntuario';
  * aconteceu, e o backend so aceita criar depois de concluir a sessao.
  */
 export function AbaProntuario({ cliente }: { cliente: Cliente }) {
-  const [emEdicao, setEmEdicao] = useState<{ sessao: Agendamento; prontuario: Prontuario | null } | null>(
-    null,
-  );
+  const [emEdicao, setEmEdicao] = useState<Agendamento | null>(null);
 
   const buscarSessoes = useCallback(
     (sinal: AbortSignal) =>
@@ -49,6 +47,8 @@ export function AbaProntuario({ cliente }: { cliente: Cliente }) {
     [sessoes.dados],
   );
 
+  const pendentes = sessoesOrdenadas.filter((s) => !porAgendamento.has(s.id)).length;
+
   function recarregarTudo() {
     sessoes.recarregar();
     prontuarios.recarregar();
@@ -58,8 +58,12 @@ export function AbaProntuario({ cliente }: { cliente: Cliente }) {
     <section className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Sessoes concluidas</h2>
-          <p className="text-sm muted">Registre a ficha clinica de cada atendimento.</p>
+          <h2 className="card-title">Registros das sessões</h2>
+          <p className="text-sm muted">
+            {pendentes === 0
+              ? 'Todas as sessões concluídas estão registradas.'
+              : `${pendentes} ${pendentes === 1 ? 'sessão aguardando registro' : 'sessões aguardando registro'}`}
+          </p>
         </div>
       </div>
 
@@ -73,8 +77,8 @@ export function AbaProntuario({ cliente }: { cliente: Cliente }) {
         {() =>
           sessoesOrdenadas.length === 0 ? (
             <Vazio
-              titulo="Nenhuma sessao concluida"
-              texto="O prontuario e registrado depois que a sessao acontece. Conclua uma sessao na agenda para registrar a ficha clinica."
+              titulo="Nenhuma sessão concluída"
+              texto="O prontuário é registrado depois do atendimento. Conclua a sessão na agenda e o registro aparece aqui."
             />
           ) : (
             <div className="list">
@@ -85,18 +89,19 @@ export function AbaProntuario({ cliente }: { cliente: Cliente }) {
                     key={sessao.id}
                     type="button"
                     className="list-item"
-                    onClick={() => setEmEdicao({ sessao, prontuario })}
+                    onClick={() => setEmEdicao(sessao)}
                   >
                     <span className="list-item-main">
                       <span className="list-item-title">{formatarDataExtenso(sessao.data)}</span>
                       <span className="list-item-meta">
-                        {formatarHora(sessao.hora)} · {sessao.tipoTerapia}
-                        {prontuario?.tecnicasUtilizadas ? ` · ${prontuario.tecnicasUtilizadas}` : ''}
+                        {formatarHora(sessao.hora)} · {prontuario?.terapiaRealizada ?? sessao.tipoTerapia}
                       </span>
                     </span>
-                    <span className={`badge ${prontuario ? 'badge-sage' : 'badge-warning'}`}>
-                      {prontuario ? 'Registrado' : 'Pendente'}
-                    </span>
+                    {prontuario ? (
+                      <span className="badge badge-sage">Registrado</span>
+                    ) : (
+                      <span className="badge badge-warning">Registrar</span>
+                    )}
                   </button>
                 );
               })}
@@ -108,9 +113,7 @@ export function AbaProntuario({ cliente }: { cliente: Cliente }) {
       {emEdicao && (
         <EditorProntuario
           aberto
-          sessao={emEdicao.sessao}
-          prontuario={emEdicao.prontuario}
-          cliente={cliente}
+          sessao={emEdicao}
           aoFechar={() => setEmEdicao(null)}
           aoSalvar={() => {
             setEmEdicao(null);

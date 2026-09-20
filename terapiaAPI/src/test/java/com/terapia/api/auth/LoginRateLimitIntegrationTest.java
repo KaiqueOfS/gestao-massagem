@@ -86,7 +86,7 @@ class LoginRateLimitIntegrationTest extends IntegrationTestBase {
             tentarLogin("naoexiste@teste.com", "qualquer")
                     .andExpect(status().isUnauthorized())
                     // A mensagem nao revela se o email existe.
-                    .andExpect(jsonPath("$.message").value("Email ou senha invalidos."));
+                    .andExpect(jsonPath("$.message").value("E-mail ou senha inválidos."));
         }
 
         tentarLogin("naoexiste@teste.com", "qualquer")

@@ -13,28 +13,51 @@ export function Carregando({ rotulo = 'Carregando' }: { rotulo?: string }) {
   return (
     <div className="state" role="status" aria-live="polite">
       <div className="spinner" aria-hidden="true" />
-      <p className="state-text">{rotulo}...</p>
+      <p className="state-text">{rotulo}…</p>
     </div>
   );
 }
 
 /** Esqueleto com a forma de uma lista, para o carregamento inicial. */
+// O aviso para leitor de tela fica FORA do bloco aria-hidden: dentro dele,
+// nunca seria anunciado.
 export function EsqueletoLista({ linhas = 3 }: { linhas?: number }) {
   return (
-    <div className="list" aria-hidden="true">
-      {Array.from({ length: linhas }).map((_, i) => (
-        <div key={i} className="list-item">
-          <div className="skeleton" style={{ width: 40, height: 40, borderRadius: '50%' }} />
-          <div className="list-item-main stack-sm">
-            <div className="skeleton" style={{ width: '40%' }} />
-            <div className="skeleton" style={{ width: '25%', height: 11 }} />
+    <>
+      <div className="list" aria-hidden="true">
+        {Array.from({ length: linhas }).map((_, i) => (
+          <div key={i} className="list-item">
+            <div className="skeleton skeleton-avatar" />
+            <div className="list-item-main stack-sm">
+              <div className="skeleton" style={{ width: '40%' }} />
+              <div className="skeleton" style={{ width: '25%', height: 11 }} />
+            </div>
           </div>
-        </div>
-      ))}
+        ))}
+      </div>
       <span className="sr-only" role="status">
-        Carregando...
+        Carregando…
       </span>
-    </div>
+    </>
+  );
+}
+
+/** Esqueleto de formulario: rotulo + campo, enquanto o registro carrega. */
+export function EsqueletoFormulario({ campos = 3 }: { campos?: number }) {
+  return (
+    <>
+      <div className="stack" aria-hidden="true">
+        {Array.from({ length: campos }).map((_, i) => (
+          <div key={i} className="stack-sm">
+            <div className="skeleton" style={{ width: 120, height: 10 }} />
+            <div className="skeleton" style={{ height: i === 0 ? 80 : 44 }} />
+          </div>
+        ))}
+      </div>
+      <span className="sr-only" role="status">
+        Carregando…
+      </span>
+    </>
   );
 }
 
@@ -59,7 +82,7 @@ export function Vazio({
 export function Erro({ erro, aoTentarNovamente }: { erro: ApiError; aoTentarNovamente?: () => void }) {
   return (
     <div className="state state-danger" role="alert">
-      <p className="state-title">Nao foi possivel carregar</p>
+      <p className="state-title">Não foi possível carregar</p>
       <p className="state-text">{erro.message}</p>
       {aoTentarNovamente && (
         <button type="button" className="btn btn-secondary btn-sm" onClick={aoTentarNovamente}>

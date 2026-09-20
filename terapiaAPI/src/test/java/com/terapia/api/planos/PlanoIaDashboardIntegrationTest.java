@@ -199,7 +199,29 @@ class PlanoIaDashboardIntegrationTest extends CenarioBase {
         mockMvc.perform(get("/api/dashboard")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.prontuariosPendentes").value(1));
+                .andExpect(jsonPath("$.prontuariosPendentes").value(1))
+                // A lista aponta qual sessao registrar, nao so quantas faltam.
+                .andExpect(jsonPath("$.sessoesSemProntuario.length()").value(1))
+                .andExpect(jsonPath("$.sessoesSemProntuario[0].id").value(id))
+                .andExpect(jsonPath("$.sessoesSemProntuario[0].nomeCliente").isNotEmpty());
+    }
+
+    @Test
+    void sessaoComProntuarioSaiDaListaDePendentes() throws Exception {
+        String id = criarAgendamento(AMANHA, LocalTime.of(9, 0), 60);
+        concluir(id);
+
+        mockMvc.perform(post("/api/prontuarios")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"agendamentoId\":\"" + id + "\",\"dados\":{\"queixaPaciente\":\"Cervical\"}}"))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/dashboard")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.prontuariosPendentes").value(0))
+                .andExpect(jsonPath("$.sessoesSemProntuario.length()").value(0));
     }
 
     @Test

@@ -27,7 +27,7 @@ export function LoginPage() {
     } catch (e) {
       // A mensagem vem do backend e e deliberadamente generica: nao revela
       // se o email existe. O bloqueio por tentativas tem mensagem propria.
-      setErro(e instanceof ApiError ? e.message : 'Nao foi possivel entrar. Tente novamente.');
+      setErro(e instanceof ApiError ? e.message : 'Não foi possível entrar. Tente novamente.');
       setEnviando(false);
     }
   }
@@ -36,27 +36,22 @@ export function LoginPage() {
     <div className="login-page">
       <aside className="login-aside">
         <div>
-          <p className="eyebrow" style={{ color: 'var(--nav-ativo-marca)' }}>
-            Sistema de gestao
-          </p>
-          <h1 className="login-aside-title" style={{ marginTop: 'var(--space-6)' }}>
+          <p className="login-aside-title">
             Sua agenda, seus pacientes, <strong>seus registros</strong>.
-          </h1>
+          </p>
         </div>
         <p className="login-aside-text">
-          Tudo o que voce precisa para acompanhar seus atendimentos particulares, em um so lugar.
+          Tudo o que você precisa para acompanhar seus atendimentos particulares, em um só lugar.
         </p>
       </aside>
 
       <main className="login-panel">
         <form className="login-form" onSubmit={aoEnviar} noValidate>
           <div>
-            <p className="eyebrow" style={{ color: 'var(--acento)' }}>
+            <p className="login-marca" aria-hidden="true">
               Terapia
             </p>
-            <h2 className="login-title" style={{ marginTop: 'var(--space-2)' }}>
-              Entrar na sua conta
-            </h2>
+            <h1 className="login-title">Entrar na sua conta</h1>
           </div>
 
           <CampoTexto
@@ -91,8 +86,8 @@ export function LoginPage() {
           <button type="submit" className="btn btn-primary btn-block" disabled={enviando}>
             {enviando ? (
               <>
-                <span className="spinner spinner-on-dark" aria-hidden="true" />
-                Entrando...
+                <span className="spinner" aria-hidden="true" />
+                Entrando…
               </>
             ) : (
               'Entrar'

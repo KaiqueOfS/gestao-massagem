@@ -62,7 +62,7 @@ describe('SugestaoIA', () => {
 
     // Nada de botao de sugestao: a tela segue utilizavel em modo manual.
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /sugestao da ia/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /pedir sugestão/i })).not.toBeInTheDocument();
     });
   });
 
@@ -70,7 +70,7 @@ describe('SugestaoIA', () => {
     respostas.set('/api/ia/status', { disponivel: true, motivo: null });
     montar();
 
-    expect(await screen.findByRole('button', { name: /pedir sugestao da ia/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /pedir sugestão/i })).toBeInTheDocument();
   });
 
   it('mostra a sugestao como sugestao e nao escreve no campo sozinha', async () => {
@@ -85,11 +85,11 @@ describe('SugestaoIA', () => {
     const aoUsar = montar();
     const usuario = userEvent.setup();
 
-    await usuario.click(await screen.findByRole('button', { name: /pedir sugestao da ia/i }));
+    await usuario.click(await screen.findByRole('button', { name: /pedir sugestão/i }));
 
     expect(await screen.findByText(/liberacao miofascial no trapezio superior/i)).toBeInTheDocument();
     // O texto e identificado como sugestao e traz o aviso de revisao.
-    expect(screen.getByText(/sugestao da ia · revise antes de salvar/i)).toBeInTheDocument();
+    expect(screen.getByText(/sugestão gerada por ia — revise antes de aplicar/i)).toBeInTheDocument();
     expect(screen.getByText(/a decisao clinica e sua/i)).toBeInTheDocument();
     // E nada foi aplicado ao formulario ate aqui.
     expect(aoUsar).not.toHaveBeenCalled();
@@ -107,8 +107,8 @@ describe('SugestaoIA', () => {
     const aoUsar = montar();
     const usuario = userEvent.setup();
 
-    await usuario.click(await screen.findByRole('button', { name: /pedir sugestao da ia/i }));
-    await usuario.click(await screen.findByRole('button', { name: /usar esta sugestao/i }));
+    await usuario.click(await screen.findByRole('button', { name: /pedir sugestão/i }));
+    await usuario.click(await screen.findByRole('button', { name: /usar no campo/i }));
 
     expect(aoUsar).toHaveBeenCalledTimes(1);
     expect(aoUsar).toHaveBeenCalledWith('Dry Needling cervical.');
@@ -126,7 +126,7 @@ describe('SugestaoIA', () => {
     const aoUsar = montar();
     const usuario = userEvent.setup();
 
-    await usuario.click(await screen.findByRole('button', { name: /pedir sugestao da ia/i }));
+    await usuario.click(await screen.findByRole('button', { name: /pedir sugestão/i }));
     await usuario.click(await screen.findByRole('button', { name: /descartar/i }));
 
     expect(screen.queryByText(/ventosaterapia dorsal/i)).not.toBeInTheDocument();
@@ -140,11 +140,11 @@ describe('SugestaoIA', () => {
     const aoUsar = montar();
     const usuario = userEvent.setup();
 
-    await usuario.click(await screen.findByRole('button', { name: /pedir sugestao da ia/i }));
+    await usuario.click(await screen.findByRole('button', { name: /pedir sugestão/i }));
 
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(aoUsar).not.toHaveBeenCalled();
     // O botao continua utilizavel para uma nova tentativa.
-    expect(screen.getByRole('button', { name: /pedir sugestao da ia/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /pedir sugestão/i })).toBeEnabled();
   });
 });

@@ -79,7 +79,7 @@ describe('cliente da API', () => {
       () => json({ message: 'refresh invalido' }, 401),
     ]);
 
-    await expect(api.get('/api/clientes')).rejects.toThrow(/sessao expirou/i);
+    await expect(api.get('/api/clientes')).rejects.toThrow(/sessão expirou/i);
     expect(aoExpirar).toHaveBeenCalled();
     expect(lerSessao()).toBeNull();
   });

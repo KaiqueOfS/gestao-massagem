@@ -1,17 +1,17 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { ApiError, api } from '../lib/api';
 import type { StatusIa, SugestaoIa } from '../lib/types';
 import { useRecurso } from '../lib/useRecurso';
 
 /**
- * Bloco de sugestao da IA.
+ * Bloco de sugestao da IA (texto livre — usado no prontuario).
  *
  * A regra do produto — "a IA sugere, a terapeuta decide" — esta materializada
  * aqui, nao so escrita:
  *
  * - Nada e preenchido automaticamente. A sugestao aparece num bloco separado
- *   e so entra no campo quando a terapeuta clica em "Usar esta sugestao".
- * - O bloco diz, no proprio texto, que e sugestao e que precisa de revisao.
+ *   e so entra no campo quando a terapeuta clica em "Usar no campo".
+ * - O bloco diz, no proprio cabecalho, que e sugestao gerada por IA.
  * - Sem chave de IA configurada, ou com a IA fora do ar, o componente some
  *   ou mostra um aviso — e o formulario continua funcionando normalmente.
  */
@@ -35,6 +35,7 @@ export function SugestaoIA({
   const [sugestao, setSugestao] = useState<SugestaoIa | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
+  const idMotivo = useId();
 
   const status = useStatusIa();
 
@@ -45,7 +46,7 @@ export function SugestaoIA({
   async function gerar() {
     const corpo = montarCorpo();
     if (!corpo) {
-      setErro(motivoDesabilitado ?? 'Preencha a queixa antes de pedir uma sugestao.');
+      setErro(motivoDesabilitado ?? 'Preencha a queixa antes de pedir uma sugestão.');
       return;
     }
     setErro(null);
@@ -54,9 +55,7 @@ export function SugestaoIA({
       setSugestao(await api.post<SugestaoIa>(caminho, corpo));
     } catch (e) {
       // Falha da IA nao pode parecer falha do sistema: e um aviso local.
-      setErro(
-        e instanceof ApiError ? e.message : 'Nao foi possivel gerar a sugestao. Tente novamente.',
-      );
+      setErro(e instanceof ApiError ? e.message : 'Não foi possível gerar a sugestão. Tente novamente.');
       setSugestao(null);
     } finally {
       setGerando(false);
@@ -64,23 +63,35 @@ export function SugestaoIA({
   }
 
   return (
-    <div className="stack-sm">
-      <div className="row" style={{ justifyContent: 'space-between' }}>
-        <span className="field-label">{titulo}</span>
+    <div className="ia-bloco">
+      <div className="ia-bloco-topo">
+        <div>
+          <p className="ia-rotulo">
+            <span className="ia-dot" aria-hidden="true" />
+            Assistente de IA · {titulo}
+          </p>
+          {!habilitado && motivoDesabilitado && (
+            <p className="field-hint" id={idMotivo}>
+              {motivoDesabilitado}
+            </p>
+          )}
+        </div>
         <button
           type="button"
           className="btn btn-secondary btn-sm"
           onClick={() => void gerar()}
           disabled={gerando || !habilitado}
-          title={!habilitado ? motivoDesabilitado : undefined}
+          aria-describedby={!habilitado && motivoDesabilitado ? idMotivo : undefined}
         >
           {gerando ? (
             <>
               <span className="spinner" aria-hidden="true" />
-              Consultando...
+              Gerando…
             </>
+          ) : sugestao ? (
+            'Gerar outra'
           ) : (
-            'Pedir sugestao da IA'
+            'Pedir sugestão'
           )}
         </button>
       </div>
@@ -91,26 +102,25 @@ export function SugestaoIA({
         </p>
       )}
 
+      {gerando && !sugestao && <EsqueletoSugestao />}
+
       {sugestao && (
-        <div className="ia-box">
-          <div className="ia-box-header">
-            <span className="ia-dot" aria-hidden="true" />
-            Sugestao da IA · revise antes de salvar
-          </div>
+        <div className="ia-box" role="region" aria-label="Sugestão gerada por IA">
+          <div className="ia-box-header">Sugestão gerada por IA — revise antes de aplicar</div>
           <div className="ia-box-content">{sugestao.sugestao}</div>
           <p className="ia-disclaimer">{sugestao.aviso}</p>
           <div className="ia-box-actions">
             <button
               type="button"
-              className="btn btn-primary btn-sm"
+              className="btn btn-secondary btn-sm"
               onClick={() => {
                 aoUsar(sugestao.sugestao);
                 setSugestao(null);
               }}
             >
-              Usar esta sugestao
+              Usar no campo
             </button>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setSugestao(null)}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSugestao(null)}>
               Descartar
             </button>
           </div>
@@ -120,12 +130,29 @@ export function SugestaoIA({
   );
 }
 
+/** Forma da resposta enquanto a IA pensa: a tela nao congela sem aviso. */
+export function EsqueletoSugestao({ linhas = 3 }: { linhas?: number }) {
+  return (
+    <div className="ia-box ia-box-carregando">
+      <div className="ia-box-header">Gerando sugestão…</div>
+      <div className="ia-box-content stack-sm" aria-hidden="true">
+        {Array.from({ length: linhas }).map((_, i) => (
+          <div key={i} className="skeleton" style={{ width: `${90 - i * 18}%` }} />
+        ))}
+      </div>
+      <span className="sr-only" role="status">
+        A IA está gerando a sugestão.
+      </span>
+    </div>
+  );
+}
+
 /**
  * Disponibilidade da IA. Enquanto a consulta nao responde, tratamos como
  * indisponivel: e melhor o botao aparecer um instante depois do que aparecer
  * e falhar ao ser clicado.
  */
-function useStatusIa(): StatusIa {
+export function useStatusIa(): StatusIa {
   const buscar = useCallback((sinal: AbortSignal) => api.get<StatusIa>('/api/ia/status', sinal), []);
   const { dados, erro } = useRecurso(buscar, []);
 

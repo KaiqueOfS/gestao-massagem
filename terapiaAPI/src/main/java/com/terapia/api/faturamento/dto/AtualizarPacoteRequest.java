@@ -9,11 +9,11 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 
 public record AtualizarPacoteRequest(
-        @NotNull(message = "Total de sessoes e obrigatorio.")
-        @Positive(message = "Total de sessoes deve ser maior que zero.")
-        @Max(value = 200, message = "Total de sessoes acima do razoavel (maximo 200).") Integer totalSessoes,
-        @NotNull(message = "Valor total e obrigatorio.")
-        @DecimalMin(value = "0.00", message = "Valor total nao pode ser negativo.")
-        @Digits(integer = 8, fraction = 2, message = "Valor total invalido.") BigDecimal valorTotal,
-        @Size(max = 255, message = "Descricao e longa demais.") String descricao
+        @NotNull(message = "Total de sessões é obrigatório.")
+        @Positive(message = "Total de sessões deve ser maior que zero.")
+        @Max(value = 200, message = "Total de sessões acima do razoável (máximo 200).") Integer totalSessoes,
+        @NotNull(message = "Valor total é obrigatório.")
+        @DecimalMin(value = "0.00", message = "Valor total não pode ser negativo.")
+        @Digits(integer = 8, fraction = 2, message = "Valor total inválido.") BigDecimal valorTotal,
+        @Size(max = 255, message = "Descrição é longa demais.") String descricao
 ) {}

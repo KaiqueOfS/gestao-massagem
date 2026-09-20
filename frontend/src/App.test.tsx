@@ -32,6 +32,7 @@ describe('navegacao e autenticacao', () => {
         sessoesConcluidasNaSemana: 0,
         sessoesAgendadasNaSemana: 0,
         prontuariosPendentes: 0,
+        sessoesSemProntuario: [],
       }),
     );
 
@@ -62,7 +63,7 @@ describe('navegacao e autenticacao', () => {
 
   it('credencial invalida mostra a mensagem do servidor sem revelar se o email existe', async () => {
     rotas.set('/api/auth/login', () =>
-      json({ status: 401, error: 'CREDENCIAIS_INVALIDAS', message: 'Email ou senha invalidos.' }, 401),
+      json({ status: 401, error: 'CREDENCIAIS_INVALIDAS', message: 'E-mail ou senha inválidos.' }, 401),
     );
 
     render(
@@ -76,7 +77,7 @@ describe('navegacao e autenticacao', () => {
     await usuario.type(screen.getByLabelText(/senha/i), 'errada');
     await usuario.click(screen.getByRole('button', { name: /entrar/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Email ou senha invalidos.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('E-mail ou senha inválidos.');
     // Continua na tela de login.
     expect(screen.getByRole('heading', { name: /entrar na sua conta/i })).toBeInTheDocument();
   });
@@ -129,7 +130,7 @@ describe('navegacao e autenticacao', () => {
     await usuario.click(screen.getByRole('button', { name: /entrar/i }));
 
     await waitFor(() => {
-      expect(screen.getByRole('navigation', { name: /navegacao principal/i })).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: /navegação principal/i })).toBeInTheDocument();
     });
     expect(screen.getByRole('link', { name: 'Agenda' })).toBeInTheDocument();
     expect(screen.getByText('Ana Terapeuta')).toBeInTheDocument();
@@ -152,7 +153,7 @@ describe('navegacao e autenticacao', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/nenhuma sessao hoje/i)).toBeInTheDocument();
+    expect(await screen.findByText(/nenhuma sessão hoje/i)).toBeInTheDocument();
     expect(screen.getByText(/nada agendado adiante/i)).toBeInTheDocument();
   });
 
@@ -205,7 +206,7 @@ describe('navegacao e autenticacao', () => {
       </MemoryRouter>,
     );
 
-    expect(await screen.findByText(/nao foi possivel carregar/i)).toBeInTheDocument();
+    expect(await screen.findByText(/não foi possível carregar/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /tentar novamente/i })).toBeInTheDocument();
   });
 });

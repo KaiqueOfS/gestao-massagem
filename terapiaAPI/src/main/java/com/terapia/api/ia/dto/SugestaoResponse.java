@@ -14,8 +14,8 @@ public record SugestaoResponse(
         String aviso
 ) {
     private static final String AVISO =
-            "Sugestao gerada por IA a partir das informacoes enviadas. "
-            + "Revise e edite antes de salvar: a decisao clinica e sua.";
+            "Sugestão gerada por IA a partir das informações enviadas. "
+            + "Revise e edite antes de salvar: a decisão clínica é sua.";
 
     public static SugestaoResponse de(String sugestao, String modelo) {
         return new SugestaoResponse(sugestao, modelo, Instant.now(), AVISO);

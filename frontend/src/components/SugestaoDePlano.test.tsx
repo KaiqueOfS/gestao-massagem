@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SugestaoDePlano } from './SugestaoDePlano';
+import { SugestaoDePlano, type Desfazer } from './SugestaoDePlano';
 
 /**
  * A regra do produto no plano terapeutico: a IA sugere, a profissional
@@ -13,21 +13,21 @@ describe('SugestaoDePlano', () => {
   let corposEnviados: unknown[] = [];
 
   const SUGESTAO = {
-    frequencia: '1 a 2 sessoes por semana',
+    frequencia: '1 a 2 sessões por semana',
     terapia: {
-      modalidade: 'Liberacao miofascial',
-      objetivo: 'Reduzir tensao cervical',
-      tecnicas: ['Liberacao miofascial', 'Dry Needling'],
-      regioes: ['Trapezio', 'Cervical'],
-      duracaoSugerida: 'Reavaliar apos 4 sessoes',
-      justificativa: 'Dor 7 de 10 com tensao cervical relatada',
-      pontosDeAtencao: ['Confirmar ausencia de contraindicacao'],
+      modalidade: 'Liberação miofascial',
+      objetivo: 'Reduzir tensão cervical',
+      tecnicas: ['Liberação miofascial', 'Dry Needling'],
+      regioes: ['Trapézio', 'Cervical'],
+      duracaoSugerida: 'Reavaliar após 4 sessões',
+      justificativa: 'Dor 7 de 10 com tensão cervical relatada',
+      pontosDeAtencao: ['Confirmar ausência de contraindicação'],
       alternativas: ['Termoterapia'],
     },
-    metas: ['Reduzir a dor para 3 de 10', 'Recuperar rotacao cervical', 'Melhorar o sono'],
+    metas: ['Reduzir a dor para 3 de 10', 'Recuperar rotação cervical', 'Melhorar o sono'],
     modelo: 'claude-sonnet-5',
     geradoEm: new Date().toISOString(),
-    aviso: 'Sugestao gerada por IA. Revise, edite e decida antes de aplicar.',
+    aviso: 'Sugestão gerada por IA a partir das informações enviadas. Revise, edite e decida antes de aplicar.',
   };
 
   beforeEach(() => {
@@ -64,34 +64,45 @@ describe('SugestaoDePlano', () => {
     localStorage.clear();
   });
 
-  function montar() {
-    const aoUsarFrequencia = vi.fn();
-    const aoUsarTerapia = vi.fn();
-    const aoUsarMetas = vi.fn();
+  function montar({ habilitado = true, desfazerAceita = true } = {}) {
+    const desfazer = vi.fn<Desfazer>(() => desfazerAceita);
+    const aoUsarFrequencia = vi.fn(() => desfazer);
+    const aoUsarTerapia = vi.fn(() => desfazer);
+    const aoUsarMetas = vi.fn(() => desfazer);
     render(
       <SugestaoDePlano
-        habilitado
+        habilitado={habilitado}
+        motivoDesabilitado="Informe a queixa principal para gerar uma sugestão."
         montarCorpo={() => ({ queixaPrincipal: 'Dor cervical', nivelDor: 7 })}
         aoUsarFrequencia={aoUsarFrequencia}
         aoUsarTerapia={aoUsarTerapia}
         aoUsarMetas={aoUsarMetas}
       />,
     );
-    return { aoUsarFrequencia, aoUsarTerapia, aoUsarMetas };
+    return { aoUsarFrequencia, aoUsarTerapia, aoUsarMetas, desfazer };
   }
 
   async function gerar(usuario: ReturnType<typeof userEvent.setup>) {
-    await usuario.click(await screen.findByRole('button', { name: /gerar sugestao/i }));
-    await screen.findByText(/revise antes de aplicar/i);
+    await usuario.click(await screen.findByRole('button', { name: /gerar sugestão/i }));
+    await screen.findByText(/sugestão gerada por ia — revise antes de aplicar/i);
   }
 
   it('some quando a IA nao esta configurada', async () => {
-    respostas.set('/api/ia/status', { disponivel: false, motivo: 'Nao configurada' });
+    respostas.set('/api/ia/status', { disponivel: false, motivo: 'Não configurada' });
     montar();
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /gerar sugestao/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /gerar sugestão/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('sem queixa, o motivo do bloqueio fica visivel, nao so em tooltip', async () => {
+    montar({ habilitado: false });
+
+    const botao = await screen.findByRole('button', { name: /gerar sugestão/i });
+    expect(botao).toBeDisabled();
+    expect(screen.getByText(/informe a queixa principal/i)).toBeVisible();
+    expect(botao).toHaveAccessibleDescription(/informe a queixa principal/i);
   });
 
   it('mostra a sugestao estruturada nas tres areas', async () => {
@@ -101,14 +112,14 @@ describe('SugestaoDePlano', () => {
 
     await gerar(usuario);
 
-    expect(screen.getByText('Frequencia')).toBeInTheDocument();
-    expect(screen.getByText('1 a 2 sessoes por semana')).toBeInTheDocument();
-    expect(screen.getByText('Terapia indicada')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Frequência' })).toBeInTheDocument();
+    expect(screen.getByText('1 a 2 sessões por semana')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Terapia indicada' })).toBeInTheDocument();
     // A modalidade aparece em destaque e tambem como etiqueta de tecnica.
-    expect(screen.getAllByText('Liberacao miofascial').length).toBeGreaterThan(0);
-    expect(screen.getByText(/Reduzir tensao cervical/)).toBeInTheDocument();
+    expect(screen.getAllByText('Liberação miofascial').length).toBeGreaterThan(0);
+    expect(screen.getByText(/Reduzir tensão cervical/)).toBeInTheDocument();
     expect(screen.getByText(/Dor 7 de 10/)).toBeInTheDocument();
-    expect(screen.getByText('Metas propostas')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Objetivos do tratamento' })).toBeInTheDocument();
     expect(screen.getByText(/Reduzir a dor para 3 de 10/)).toBeInTheDocument();
   });
 
@@ -130,14 +141,25 @@ describe('SugestaoDePlano', () => {
     const usuario = userEvent.setup();
 
     await gerar(usuario);
+    await usuario.click(screen.getByRole('button', { name: /usar frequência/i }));
 
-    const botoes = screen.getAllByRole('button', { name: /^usar$/i });
-    await usuario.click(botoes[0]);
-
-    expect(aoUsarFrequencia).toHaveBeenCalledWith('1 a 2 sessoes por semana');
+    expect(aoUsarFrequencia).toHaveBeenCalledWith('1 a 2 sessões por semana');
     // Aplicar a frequencia nao arrasta terapia nem metas junto.
     expect(aoUsarTerapia).not.toHaveBeenCalled();
     expect(aoUsarMetas).not.toHaveBeenCalled();
+    expect(screen.getByText(/usado no formulário/i)).toBeInTheDocument();
+  });
+
+  it('o botao Usar nao compete com o salvar do formulario (nao e primario)', async () => {
+    respostas.set('/api/ia/sugestoes/plano', SUGESTAO);
+    montar();
+    const usuario = userEvent.setup();
+
+    await gerar(usuario);
+
+    for (const botao of screen.getAllByRole('button', { name: /^usar /i })) {
+      expect(botao).not.toHaveClass('btn-primary');
+    }
   });
 
   it('a conduta aplicada carrega objetivo, tecnicas, regioes e pontos de atencao', async () => {
@@ -146,16 +168,15 @@ describe('SugestaoDePlano', () => {
     const usuario = userEvent.setup();
 
     await gerar(usuario);
-    const botoes = screen.getAllByRole('button', { name: /^usar$/i });
-    await usuario.click(botoes[1]);
+    await usuario.click(screen.getByRole('button', { name: /usar terapia indicada/i }));
 
     expect(aoUsarTerapia).toHaveBeenCalledTimes(1);
-    const [modalidade, conduta] = aoUsarTerapia.mock.calls[0];
-    expect(modalidade).toBe('Liberacao miofascial');
-    expect(conduta).toContain('Objetivo: Reduzir tensao cervical');
+    const [modalidade, conduta] = aoUsarTerapia.mock.calls[0] as unknown as [string, string];
+    expect(modalidade).toBe('Liberação miofascial');
+    expect(conduta).toContain('Objetivo: Reduzir tensão cervical');
     expect(conduta).toContain('Dry Needling');
-    expect(conduta).toContain('Trapezio');
-    expect(conduta).toContain('Pontos de atencao');
+    expect(conduta).toContain('Trapézio');
+    expect(conduta).toContain('Pontos de atenção');
   });
 
   it('metas desmarcadas nao sao aplicadas', async () => {
@@ -169,30 +190,52 @@ describe('SugestaoDePlano', () => {
     const caixas = screen.getAllByRole('checkbox');
     expect(caixas).toHaveLength(3);
     await usuario.click(caixas[2]);
+    await usuario.click(screen.getByRole('button', { name: /usar objetivos do tratamento/i }));
 
-    const botoes = screen.getAllByRole('button', { name: /^usar$/i });
-    await usuario.click(botoes[botoes.length - 1]);
-
-    expect(aoUsarMetas).toHaveBeenCalledWith([
-      'Reduzir a dor para 3 de 10',
-      'Recuperar rotacao cervical',
-    ]);
+    expect(aoUsarMetas).toHaveBeenCalledWith(['Reduzir a dor para 3 de 10', 'Recuperar rotação cervical']);
   });
 
-  it('descartar remove a sugestao sem aplicar nada', async () => {
+  it('desfazer devolve o bloco ao estado de "Usar"', async () => {
+    respostas.set('/api/ia/sugestoes/plano', SUGESTAO);
+    const { desfazer } = montar();
+    const usuario = userEvent.setup();
+
+    await gerar(usuario);
+    await usuario.click(screen.getByRole('button', { name: /usar frequência/i }));
+    await usuario.click(screen.getByRole('button', { name: /desfazer/i }));
+
+    expect(desfazer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/usado no formulário/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /usar frequência/i })).toBeInTheDocument();
+  });
+
+  it('desfazer recusado (campo editado depois) explica e nao some com o estado', async () => {
+    respostas.set('/api/ia/sugestoes/plano', SUGESTAO);
+    montar({ desfazerAceita: false });
+    const usuario = userEvent.setup();
+
+    await gerar(usuario);
+    await usuario.click(screen.getByRole('button', { name: /usar frequência/i }));
+    await usuario.click(screen.getByRole('button', { name: /desfazer/i }));
+
+    expect(screen.getByText(/foi editado depois de usar a sugestão/i)).toBeInTheDocument();
+    expect(screen.getByText(/usado no formulário/i)).toBeInTheDocument();
+  });
+
+  it('fechar a sugestao remove o bloco sem aplicar nada', async () => {
     respostas.set('/api/ia/sugestoes/plano', SUGESTAO);
     const { aoUsarFrequencia, aoUsarTerapia, aoUsarMetas } = montar();
     const usuario = userEvent.setup();
 
     await gerar(usuario);
-    await usuario.click(screen.getByRole('button', { name: /descartar sugestao/i }));
+    await usuario.click(screen.getByRole('button', { name: /fechar sugestão/i }));
 
     expect(screen.queryByText(/revise antes de aplicar/i)).not.toBeInTheDocument();
     expect(aoUsarFrequencia).not.toHaveBeenCalled();
     expect(aoUsarTerapia).not.toHaveBeenCalled();
     expect(aoUsarMetas).not.toHaveBeenCalled();
     // E volta ao convite, de onde da para gerar outra.
-    expect(screen.getByRole('button', { name: /gerar sugestao/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /gerar sugestão/i })).toBeInTheDocument();
   });
 
   it('falha da IA vira aviso e o caminho manual continua aberto', async () => {
@@ -200,10 +243,10 @@ describe('SugestaoDePlano', () => {
     montar();
     const usuario = userEvent.setup();
 
-    await usuario.click(await screen.findByRole('button', { name: /gerar sugestao/i }));
+    await usuario.click(await screen.findByRole('button', { name: /gerar sugestão/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/IA fora do ar/i);
-    expect(screen.getByRole('button', { name: /gerar sugestao/i })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /gerar sugestão/i })).toBeEnabled();
   });
 
   it('envia apenas o contexto preenchido, nada a mais', async () => {
@@ -211,8 +254,8 @@ describe('SugestaoDePlano', () => {
     montar();
     const usuario = userEvent.setup();
 
-    await usuario.click(await screen.findByText(/acrescentar contexto/i));
-    await usuario.type(screen.getByLabelText(/regioes do corpo/i), 'Cervical');
+    await usuario.click(await screen.findByText(/acrescentar dados da avaliação/i));
+    await usuario.type(screen.getByLabelText(/regiões do corpo/i), 'Cervical');
     await gerar(usuario);
 
     const enviado = corposEnviados.at(-1) as Record<string, unknown>;
@@ -230,6 +273,6 @@ describe('SugestaoDePlano', () => {
 
     await gerar(usuario);
 
-    expect(screen.getByText(/Sugestao gerada por IA/i)).toBeInTheDocument();
+    expect(screen.getByText(/a partir das informações enviadas/i)).toBeInTheDocument();
   });
 });

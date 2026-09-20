@@ -52,14 +52,14 @@ public class ValidacaoDeProducao {
 
         if (!producao) {
             if (SECRET_DE_DESENVOLVIMENTO.equals(jwtSecret)) {
-                log.warn("Usando o JWT_SECRET de desenvolvimento. Em producao, defina JWT_SECRET "
+                log.warn("Usando o JWT_SECRET de desenvolvimento. Em produção, defina JWT_SECRET "
                         + "e suba com SPRING_PROFILES_ACTIVE=prod.");
             }
             return;
         }
 
         exigir(!SECRET_DE_DESENVOLVIMENTO.equals(jwtSecret),
-                "JWT_SECRET esta com o valor de desenvolvimento, que e publico no repositorio. "
+                "JWT_SECRET está com o valor de desenvolvimento, que é público no repositório. "
                 + "Gere um segredo forte e exclusivo deste ambiente.");
 
         exigir(!SENHA_BANCO_DE_DESENVOLVIMENTO.equals(senhaBanco),
@@ -76,7 +76,7 @@ public class ValidacaoDeProducao {
         if (!condicao) {
             // IllegalStateException no @PostConstruct aborta o startup: e o
             // comportamento desejado. Subir errado seria pior que nao subir.
-            throw new IllegalStateException("Configuracao de producao invalida: " + mensagem);
+            throw new IllegalStateException("Configuração de produção inválida: " + mensagem);
         }
     }
 }

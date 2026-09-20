@@ -11,6 +11,13 @@
 html {
   -webkit-text-size-adjust: 100%;
   overflow-x: hidden;
+  accent-color: var(--acento-solido);
+  scrollbar-color: var(--borda-forte) transparent;
+}
+
+::selection {
+  background: var(--acento-lavagem-forte);
+  color: var(--texto-forte);
 }
 
 body {

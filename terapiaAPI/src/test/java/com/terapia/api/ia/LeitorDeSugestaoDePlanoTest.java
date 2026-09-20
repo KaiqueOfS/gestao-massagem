@@ -129,7 +129,7 @@ class LeitorDeSugestaoDePlanoTest {
         // que avisar que nao deu certo.
         assertThatThrownBy(() -> leitor.ler("{\"terapia\": {}, \"metas\": []}", "m"))
                 .isInstanceOf(IaIndisponivelException.class)
-                .hasMessageContaining("sem conteudo aproveitavel");
+                .hasMessageContaining("sem conteúdo aproveitável");
     }
 
     @Test

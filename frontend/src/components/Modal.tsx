@@ -1,10 +1,14 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { IconeFechar } from './Icones';
 
 /**
  * Modal acessivel.
  *
  * - Fecha com Escape e com clique fora.
  * - Prende o foco dentro do dialogo enquanto aberto (Tab e Shift+Tab).
+ * - Foco inicial no primeiro campo do conteudo — nunca no botao de fechar,
+ *   que obrigaria quem usa teclado a pular por ele toda vez. Sem campo, vai
+ *   para o elemento marcado com data-foco-inicial (a acao segura).
  * - Devolve o foco ao elemento que abriu, ao fechar.
  * - Trava a rolagem do fundo.
  */
@@ -27,6 +31,14 @@ export function Modal({
 }) {
   const dialogoRef = useRef<HTMLDivElement>(null);
   const focoAnteriorRef = useRef<HTMLElement | null>(null);
+  const idTitulo = useId();
+  const idDescricao = useId();
+
+  // Quem chama costuma passar uma funcao nova a cada render. Guardar em ref
+  // impede que o efeito abaixo rode de novo — o que devolveria o foco ao
+  // primeiro campo no meio da digitacao.
+  const aoFecharRef = useRef(aoFechar);
+  aoFecharRef.current = aoFechar;
 
   useEffect(() => {
     if (!aberto) return;
@@ -36,23 +48,24 @@ export function Modal({
     const overflowOriginal = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    // Foca o primeiro campo util; se nao houver, o proprio dialogo.
-    const primeiro = dialogoRef.current?.querySelector<HTMLElement>(
-      'input:not([type="hidden"]), textarea, select, button',
-    );
-    (primeiro ?? dialogoRef.current)?.focus();
+    const dialogo = dialogoRef.current;
+    const alvo =
+      dialogo?.querySelector<HTMLElement>(
+        '.modal-body input:not([type="hidden"]):not([disabled]), .modal-body textarea:not([disabled]), .modal-body select:not([disabled])',
+      ) ?? dialogo?.querySelector<HTMLElement>('[data-foco-inicial]');
+    (alvo ?? dialogo)?.focus();
 
     function aoTeclar(evento: KeyboardEvent) {
       if (evento.key === 'Escape') {
         evento.stopPropagation();
-        aoFechar();
+        aoFecharRef.current();
         return;
       }
       if (evento.key !== 'Tab' || !dialogoRef.current) return;
 
       const focaveis = Array.from(
         dialogoRef.current.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          'a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])',
         ),
       ).filter((el) => el.offsetParent !== null);
 
@@ -76,12 +89,9 @@ export function Modal({
       document.body.style.overflow = overflowOriginal;
       focoAnteriorRef.current?.focus();
     };
-  }, [aberto, aoFechar]);
+  }, [aberto]);
 
   if (!aberto) return null;
-
-  const idTitulo = 'modal-titulo';
-  const idDescricao = descricao ? 'modal-descricao' : undefined;
 
   return (
     <div
@@ -96,7 +106,7 @@ export function Modal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={idTitulo}
-        aria-describedby={idDescricao}
+        aria-describedby={descricao ? idDescricao : undefined}
         tabIndex={-1}
       >
         <div className="modal-header">
@@ -105,13 +115,13 @@ export function Modal({
               {titulo}
             </h2>
             {descricao && (
-              <p id={idDescricao} className="text-sm muted" style={{ marginTop: 4 }}>
+              <p id={idDescricao} className="modal-descricao">
                 {descricao}
               </p>
             )}
           </div>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={aoFechar} aria-label="Fechar">
-            ✕
+          <button type="button" className="btn btn-ghost btn-sm btn-icone" onClick={aoFechar} aria-label="Fechar">
+            <IconeFechar />
           </button>
         </div>
         <div className="modal-body">{children}</div>
@@ -122,14 +132,15 @@ export function Modal({
 }
 
 /**
- * Confirmacao de acao destrutiva. Exige um passo explicito antes de excluir
- * ou cancelar qualquer coisa — nada some com um clique so.
+ * Confirmacao de acao destrutiva ou irreversivel. Nada some com um clique so.
+ * O foco abre em "Voltar": Enter por reflexo nunca confirma a exclusao.
  */
 export function ConfirmarAcao({
   aberto,
   titulo,
   mensagem,
   rotuloConfirmar = 'Confirmar',
+  rotuloCancelar = 'Voltar',
   destrutivo = true,
   processando = false,
   aoConfirmar,
@@ -139,6 +150,7 @@ export function ConfirmarAcao({
   titulo: string;
   mensagem: string;
   rotuloConfirmar?: string;
+  rotuloCancelar?: string;
   destrutivo?: boolean;
   processando?: boolean;
   aoConfirmar: () => void;
@@ -152,8 +164,14 @@ export function ConfirmarAcao({
       tamanho="sm"
       rodape={
         <>
-          <button type="button" className="btn btn-secondary" onClick={aoCancelar} disabled={processando}>
-            Cancelar
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={aoCancelar}
+            disabled={processando}
+            data-foco-inicial
+          >
+            {rotuloCancelar}
           </button>
           <button
             type="button"
@@ -161,12 +179,19 @@ export function ConfirmarAcao({
             onClick={aoConfirmar}
             disabled={processando}
           >
-            {processando ? 'Processando...' : rotuloConfirmar}
+            {processando ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                Aguarde…
+              </>
+            ) : (
+              rotuloConfirmar
+            )}
           </button>
         </>
       }
     >
-      <p style={{ fontSize: 'var(--text-base)', lineHeight: 1.7 }}>{mensagem}</p>
+      <p className="modal-mensagem">{mensagem}</p>
     </Modal>
   );
 }

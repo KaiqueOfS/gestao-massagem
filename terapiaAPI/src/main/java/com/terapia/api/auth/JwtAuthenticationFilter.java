@@ -78,7 +78,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             claims = jwtService.validarAccessToken(token);
         } catch (JwtException | IllegalArgumentException e) {
-            log.debug("Access token invalido ou expirado: {}", e.getClass().getSimpleName());
+            log.debug("Access token inválido ou expirado: {}", e.getClass().getSimpleName());
             return;
         }
 

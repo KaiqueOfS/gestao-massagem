@@ -10,7 +10,7 @@
 const MESES = [
   'janeiro',
   'fevereiro',
-  'marco',
+  'março',
   'abril',
   'maio',
   'junho',
@@ -27,11 +27,11 @@ const MESES_CURTOS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 's
 const DIAS_SEMANA = [
   'domingo',
   'segunda-feira',
-  'terca-feira',
+  'terça-feira',
   'quarta-feira',
   'quinta-feira',
   'sexta-feira',
-  'sabado',
+  'sábado',
 ];
 
 /** Converte "2026-08-15" em Date local, sem deslocamento de fuso. */
@@ -56,6 +56,35 @@ export function formatarDataExtenso(iso: string): string {
 export function formatarDiaMes(iso: string): string {
   const d = paraDataLocal(iso);
   return `${d.getDate()} de ${MESES[d.getMonth()]}`;
+}
+
+/**
+ * Data lida como a terapeuta fala: "Hoje", "Amanhã", "Ontem" — e o dia do
+ * mês a partir dai ("18 de setembro"). Poupa a conta de cabeça.
+ */
+export function dataRelativa(iso: string, hoje: string = hojeIso()): string {
+  const diferencaDias = Math.round(
+    (paraDataLocal(iso).getTime() - paraDataLocal(hoje).getTime()) / 86_400_000,
+  );
+  if (diferencaDias === 0) return 'Hoje';
+  if (diferencaDias === 1) return 'Amanhã';
+  if (diferencaDias === -1) return 'Ontem';
+  return formatarDiaMes(iso);
+}
+
+const DIAS_CURTOS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+
+/** Versao compacta para colunas estreitas: "Hoje", "Amanhã", "dom 20/09". */
+export function dataRelativaCurta(iso: string, hoje: string = hojeIso()): string {
+  const relativa = dataRelativa(iso, hoje);
+  if (relativa === 'Hoje' || relativa === 'Amanhã' || relativa === 'Ontem') return relativa;
+  const d = paraDataLocal(iso);
+  return `${DIAS_CURTOS[d.getDay()]} ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Primeira letra maiuscula, o resto intacto ("sexta-feira" -> "Sexta-feira"). */
+export function capitalizar(texto: string): string {
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
 }
 
 /** "2026-08-15" -> { dia: "15", mes: "ago" } */
@@ -102,6 +131,20 @@ const MOEDA = new Intl.NumberFormat('pt-BR', {
 
 export function formatarMoeda(valor: number): string {
   return MOEDA.format(valor);
+}
+
+/**
+ * Le um valor digitado em reais. Aceita "180", "180,50", "1.800,00",
+ * "1800.50" e "R$ 1.800". Com virgula, os pontos sao milhar; sem virgula, um
+ * ponto seguido de exatamente tres digitos em grupos ("1.800", "12.000") e
+ * milhar — senao e decimal. Devolve NaN quando nao ha numero.
+ */
+export function lerValorEmReais(texto: string): number {
+  const limpo = texto.replace(/R\$|\s/g, '');
+  if (!limpo) return Number.NaN;
+  if (limpo.includes(',')) return Number(limpo.replace(/\./g, '').replace(',', '.'));
+  if (/^\d{1,3}(\.\d{3})+$/.test(limpo)) return Number(limpo.replace(/\./g, ''));
+  return Number(limpo);
 }
 
 /** Data de hoje em "AAAA-MM-DD", no fuso local. */

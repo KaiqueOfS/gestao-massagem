@@ -39,7 +39,7 @@ public class AgendamentoService {
     public List<AgendamentoResponse> listar(LocalDate inicio, LocalDate fim,
             StatusAgendamento status, UUID clienteId) {
         if (inicio != null && fim != null && fim.isBefore(inicio)) {
-            throw new OperacaoInvalidaException("A data final nao pode ser anterior a data inicial.");
+            throw new OperacaoInvalidaException("A data final não pode ser anterior à data inicial.");
         }
         return agendamentoRepository.buscar(inicio, fim, status, clienteId).stream()
                 .map(AgendamentoResponse::from).toList();
@@ -53,7 +53,7 @@ public class AgendamentoService {
     @Transactional(readOnly = true)
     public Agendamento buscarEntidade(UUID id) {
         return agendamentoRepository.findByIdComCliente(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Agendamento não encontrado."));
     }
 
     @Transactional
@@ -62,11 +62,11 @@ public class AgendamentoService {
         validarSemSobreposicao(req.data(), req.hora(), req.duracao(), null);
 
         Cliente cliente = clienteRepository.findById(req.clienteId())
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente não encontrado."));
 
         if (!cliente.isAtivo()) {
             throw new OperacaoInvalidaException(
-                    "Nao e possivel agendar para um cliente inativo. Reative o cadastro primeiro.");
+                    "Não é possível agendar para um cliente inativo. Reative o cadastro primeiro.");
         }
 
         // Um agendamento sempre nasce AGENDADO: concluir ou cancelar e uma
@@ -89,7 +89,7 @@ public class AgendamentoService {
         validarSemSobreposicao(req.data(), req.hora(), req.duracao(), id);
 
         Cliente cliente = clienteRepository.findById(req.clienteId())
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente não encontrado."));
 
         agendamento.atualizar(cliente, req.data(), req.hora(), req.duracao(), req.tipoTerapia().trim());
         return AgendamentoResponse.from(agendamento);
@@ -111,7 +111,7 @@ public class AgendamentoService {
 
         if (!transicaoValida) {
             throw new OperacaoInvalidaException(
-                    "Uma sessao " + rotulo(atual) + " nao pode ser alterada para " + rotulo(novo) + ".");
+                    "Uma sessão " + rotulo(atual) + " não pode ser alterada para " + rotulo(novo) + ".");
         }
 
         if (novo == StatusAgendamento.CONCLUIDO) {
@@ -129,8 +129,8 @@ public class AgendamentoService {
 
         if (agendamento.getStatus() != StatusAgendamento.AGENDADO) {
             throw new OperacaoInvalidaException(
-                    "Somente sessoes ainda agendadas podem ser excluidas. Uma sessao concluida ou "
-                    + "cancelada faz parte do historico do cliente.");
+                    "Somente sessões ainda agendadas podem ser excluídas. Uma sessão concluída ou "
+                    + "cancelada faz parte do histórico do cliente.");
         }
 
         agendamentoRepository.delete(agendamento);
@@ -153,7 +153,7 @@ public class AgendamentoService {
 
         if (fimNovo > MINUTOS_EM_UM_DIA) {
             throw new OperacaoInvalidaException(
-                    "A sessao ultrapassa a meia-noite. Reduza a duracao ou escolha outro horario.");
+                    "A sessão ultrapassa a meia-noite. Reduza a duração ou escolha outro horário.");
         }
 
         for (Agendamento existente : agendamentoRepository.findOcupandoHorarioNaData(data)) {
@@ -165,7 +165,7 @@ public class AgendamentoService {
 
             if (inicioNovo < fimExistente && inicioExistente < fimNovo) {
                 throw new RegraDeNegocioException(
-                        "Conflito de horario: ja existe uma sessao das " + existente.getHora()
+                        "Conflito de horário: já existe uma sessão das " + existente.getHora()
                         + " as " + formatarMinutos(fimExistente) + " neste dia.");
             }
         }
@@ -182,7 +182,7 @@ public class AgendamentoService {
     private void validarDataHoraFutura(LocalDate data, LocalTime hora) {
         if (data.atTime(hora).isBefore(java.time.LocalDateTime.now())) {
             throw new OperacaoInvalidaException(
-                    "Nao e possivel agendar para uma data e hora no passado.");
+                    "Não é possível agendar para uma data e hora no passado.");
         }
     }
 

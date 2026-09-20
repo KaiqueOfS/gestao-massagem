@@ -134,6 +134,7 @@ export function CampoEscolha<T extends string>({
   opcoes,
   aoMudar,
   erro,
+  dica,
   obrigatorio,
   permiteLimpar = false,
 }: {
@@ -142,12 +143,16 @@ export function CampoEscolha<T extends string>({
   opcoes: { valor: T; rotulo: string }[];
   aoMudar: (valor: T | null) => void;
   erro?: string;
+  dica?: string;
   obrigatorio?: boolean;
   permiteLimpar?: boolean;
 }) {
+  // useId, e nao o rotulo: "Forma de pagamento-grupo" teria espacos e seria
+  // lido pelo aria-labelledby como tres ids diferentes.
+  const id = useId();
   return (
     <div className="field">
-      <span className="field-label" id={`${rotulo}-grupo`}>
+      <span className="field-label" id={`${id}-grupo`}>
         {rotulo}
         {obrigatorio && (
           <span className="required" aria-hidden="true">
@@ -155,7 +160,12 @@ export function CampoEscolha<T extends string>({
           </span>
         )}
       </span>
-      <div className="choice-group" role="group" aria-labelledby={`${rotulo}-grupo`}>
+      <div
+        className="choice-group"
+        role="group"
+        aria-labelledby={`${id}-grupo`}
+        aria-describedby={erro ? `${id}-erro` : dica ? `${id}-dica` : undefined}
+      >
         {opcoes.map((opcao) => (
           <button
             key={opcao.valor}
@@ -168,8 +178,13 @@ export function CampoEscolha<T extends string>({
           </button>
         ))}
       </div>
+      {dica && !erro && (
+        <span className="field-hint" id={`${id}-dica`}>
+          {dica}
+        </span>
+      )}
       {erro && (
-        <span className="field-error" role="alert">
+        <span className="field-error" id={`${id}-erro`} role="alert">
           {erro}
         </span>
       )}

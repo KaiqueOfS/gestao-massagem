@@ -62,11 +62,11 @@ public class Pacote {
     /** Consome uma sessao. O pacote se encerra sozinho ao atingir o total. */
     public void consumirSessao() {
         if (!ativo) {
-            throw new RegraDeNegocioException("Este pacote ja foi encerrado.");
+            throw new RegraDeNegocioException("Este pacote já foi encerrado.");
         }
         if (sessoesRealizadas >= totalSessoes) {
             throw new RegraDeNegocioException(
-                    "O pacote ja teve todas as " + totalSessoes + " sessoes utilizadas.");
+                    "O pacote já teve todas as " + totalSessoes + " sessões utilizadas.");
         }
         sessoesRealizadas++;
         if (sessoesRealizadas.equals(totalSessoes)) {
@@ -96,8 +96,8 @@ public class Pacote {
     public void atualizar(Integer totalSessoes, BigDecimal valorTotal, String descricao) {
         if (totalSessoes < sessoesRealizadas) {
             throw new RegraDeNegocioException(
-                    "O pacote ja tem " + sessoesRealizadas + " sessoes utilizadas; "
-                    + "o total nao pode ser menor que isso.");
+                    "O pacote já tem " + sessoesRealizadas + " sessões utilizadas; "
+                    + "o total não pode ser menor que isso.");
         }
         this.totalSessoes = totalSessoes;
         this.valorTotal = valorTotal;

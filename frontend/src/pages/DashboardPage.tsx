@@ -1,31 +1,58 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Conteudo, EsqueletoLista, Vazio } from '../components/Estados';
 import { api } from '../lib/api';
-import { diaDaSemana, formatarDiaMes, formatarDuracao, formatarHora, iniciais } from '../lib/format';
-import type { Agendamento, Dashboard } from '../lib/types';
+import {
+  capitalizar,
+  dataRelativa,
+  dataRelativaCurta,
+  diaDaSemana,
+  formatarDiaMes,
+  formatarDuracao,
+  formatarHora,
+  formatarMoeda,
+  horaFinal,
+  paraMesIso,
+} from '../lib/format';
+import type { Agendamento, Dashboard, ResumoFinanceiro } from '../lib/types';
 import { useRecurso } from '../lib/useRecurso';
+import { EditorProntuario } from './partes/EditorProntuario';
 import { EtiquetaStatus } from './partes/EtiquetaStatus';
 
 /**
- * Dashboard.
+ * Dashboard: a central de trabalho do dia, nao uma vitrine de metricas.
  *
- * Responde a tres perguntas e para por ai: o que acontece hoje, o que vem
- * depois e o que ficou pendente. Cada numero aqui leva a uma acao — nao ha
- * indicador so para preencher espaco.
+ * Responde, nesta ordem: o que acontece hoje, o que ficou pendente (registro
+ * clinico e dinheiro a receber) e o que vem depois. Cada pendencia leva
+ * direto a acao — o prontuario abre aqui mesmo, sem atravessar tres telas.
  */
 export function DashboardPage() {
   const buscar = useCallback((sinal: AbortSignal) => api.get<Dashboard>('/api/dashboard', sinal), []);
   const { dados, carregando, erro, recarregar } = useRecurso(buscar, []);
 
+  const mes = paraMesIso(new Date());
+  const buscarResumo = useCallback(
+    (sinal: AbortSignal) => api.get<ResumoFinanceiro>(`/api/faturamento/resumo?mes=${mes}`, sinal),
+    [mes],
+  );
+  const resumo = useRecurso(buscarResumo, [mes]);
+
+  const [registrando, setRegistrando] = useState<Agendamento | null>(null);
+
   return (
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">{dados ? diaDaSemana(dados.hoje) : 'Hoje'}</p>
-          <h1 className="page-title" style={{ marginTop: 'var(--space-2)' }}>
-            {dados ? <strong>{formatarDiaMes(dados.hoje)}</strong> : 'Dashboard'}
+          <h1 className="page-title">
+            {dados ? (
+              <>
+                <em>{capitalizar(diaDaSemana(dados.hoje))}</em>, {formatarDiaMes(dados.hoje)}
+              </>
+            ) : (
+              'Hoje'
+            )}
           </h1>
+          {dados && <p className="page-subtitle">{resumoDoDia(dados)}</p>}
         </div>
       </header>
 
@@ -37,120 +64,187 @@ export function DashboardPage() {
         esqueleto={<EsqueletoLista linhas={4} />}
       >
         {(d) => (
-          <>
-            <section className="grid-stats" aria-label="Resumo">
-              <div className="stat stat-highlight">
-                <span className="eyebrow">Sessoes hoje</span>
-                <span className="stat-value">{d.sessoesDeHoje.length}</span>
-                <span className="stat-sub">
-                  {d.sessoesDeHoje.filter((s) => s.status === 'AGENDADO').length} ainda por atender
-                </span>
-              </div>
+          <div className="painel-do-dia">
+              <section className="card painel-hoje" aria-labelledby="titulo-hoje">
+                <div className="card-header">
+                  <h2 className="card-title" id="titulo-hoje">
+                    Sessões de hoje
+                  </h2>
+                  <Link to="/agenda" className="btn btn-secondary btn-sm">
+                    Abrir agenda
+                  </Link>
+                </div>
+                {d.sessoesDeHoje.length === 0 ? (
+                  <Vazio
+                    titulo="Nenhuma sessão hoje"
+                    texto="Seu dia está livre. O que você marcar na agenda aparece aqui."
+                  />
+                ) : (
+                  <ol className="linha-do-dia">
+                    {d.sessoesDeHoje.map((sessao) => (
+                      <LinhaSessao key={sessao.id} sessao={sessao} />
+                    ))}
+                  </ol>
+                )}
+              </section>
 
-              <div className="stat">
-                <span className="eyebrow">Clientes ativos</span>
-                <span className="stat-value">{d.clientesAtivos}</span>
-                <span className="stat-sub">
-                  <Link to="/clientes">Ver lista</Link>
-                </span>
-              </div>
+              <section className="card painel-proximos" aria-labelledby="titulo-proximos">
+                <div className="card-header">
+                  <h2 className="card-title" id="titulo-proximos">
+                    Próximos atendimentos
+                  </h2>
+                </div>
+                {d.proximosAtendimentos.length === 0 ? (
+                  <Vazio
+                    titulo="Nada agendado adiante"
+                    texto="Quando você marcar novas sessões, as próximas aparecem aqui."
+                  />
+                ) : (
+                  <div className="list">
+                    {d.proximosAtendimentos.map((sessao) => (
+                      <ItemProximo key={sessao.id} sessao={sessao} hoje={d.hoje} />
+                    ))}
+                  </div>
+                )}
+              </section>
 
-              <div className="stat">
-                <span className="eyebrow">Esta semana</span>
-                <span className="stat-value">{d.sessoesConcluidasNaSemana}</span>
-                <span className="stat-sub">
-                  concluidas · {d.sessoesAgendadasNaSemana} agendadas
-                </span>
-              </div>
-
-              <div className="stat">
-                <span className="eyebrow">Prontuarios pendentes</span>
-                <span className="stat-value">{d.prontuariosPendentes}</span>
-                <span className="stat-sub">
-                  {d.prontuariosPendentes === 0
-                    ? 'Nenhum registro em aberto'
-                    : 'Sessoes concluidas sem registro'}
-                </span>
-              </div>
-            </section>
-
-            <section className="card">
+            <section className="card pendencias painel-pendencias" aria-labelledby="titulo-pendencias">
               <div className="card-header">
-                <h2 className="card-title">Sessoes de hoje</h2>
-                <Link to="/agenda" className="btn btn-secondary btn-sm">
-                  Abrir agenda
+                <h2 className="card-title" id="titulo-pendencias">
+                  Pendências
+                </h2>
+              </div>
+
+              <div className="pendencias-grupo">
+                <h3 className="pendencias-titulo">
+                  Prontuários a registrar
+                  {d.prontuariosPendentes > 0 && <span className="contador">{d.prontuariosPendentes}</span>}
+                </h3>
+                {d.sessoesSemProntuario.length === 0 ? (
+                  <p className="text-sm muted">Todas as sessões concluídas estão registradas.</p>
+                ) : (
+                  <ul className="pendencias-lista">
+                    {d.sessoesSemProntuario.map((sessao) => (
+                      <li key={sessao.id}>
+                        <button type="button" className="pendencia" onClick={() => setRegistrando(sessao)}>
+                          <span className="pendencia-texto">
+                            <span className="pendencia-nome">{sessao.nomeCliente}</span>
+                            <span className="pendencia-meta">
+                              {dataRelativa(sessao.data, d.hoje)} · {formatarHora(sessao.hora)}
+                            </span>
+                          </span>
+                          <span className="pendencia-acao">Registrar</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {d.prontuariosPendentes > d.sessoesSemProntuario.length && (
+                  <p className="text-sm muted">
+                    e mais {d.prontuariosPendentes - d.sessoesSemProntuario.length} na ficha de cada cliente.
+                  </p>
+                )}
+              </div>
+
+              <div className="pendencias-grupo">
+                <h3 className="pendencias-titulo">Financeiro do mês</h3>
+                {resumo.dados ? (
+                  <dl className="financeiro-curto">
+                    <div>
+                      <dt>A receber</dt>
+                      <dd className={resumo.dados.aReceber > 0 ? 'valor-atencao' : undefined}>
+                        {formatarMoeda(resumo.dados.aReceber)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Recebido</dt>
+                      <dd>{formatarMoeda(resumo.dados.recebido)}</dd>
+                    </div>
+                  </dl>
+                ) : resumo.erro ? (
+                  <p className="text-sm muted">Não foi possível carregar o resumo financeiro.</p>
+                ) : (
+                  <div className="skeleton" style={{ height: 40 }} aria-hidden="true" />
+                )}
+                <Link to="/faturamento" className="link-seta">
+                  Ver faturamento
                 </Link>
               </div>
-              {d.sessoesDeHoje.length === 0 ? (
-                <Vazio
-                  titulo="Nenhuma sessao hoje"
-                  texto="Seu dia esta livre. Novos agendamentos aparecem aqui automaticamente."
-                />
-              ) : (
-                <div className="stack" style={{ padding: 'var(--space-5)' }}>
-                  {d.sessoesDeHoje.map((sessao) => (
-                    <LinhaSessao key={sessao.id} sessao={sessao} />
-                  ))}
-                </div>
-              )}
-            </section>
 
-            <section className="card">
-              <div className="card-header">
-                <h2 className="card-title">Proximos atendimentos</h2>
-              </div>
-              {d.proximosAtendimentos.length === 0 ? (
-                <Vazio
-                  titulo="Nada agendado adiante"
-                  texto="Quando voce marcar novas sessoes, as proximas aparecem aqui."
-                />
-              ) : (
-                <div className="list">
-                  {d.proximosAtendimentos.map((sessao) => (
-                    <ItemProximo key={sessao.id} sessao={sessao} />
-                  ))}
-                </div>
-              )}
+              <p className="pendencias-rodape text-sm muted">
+                Esta semana: {d.sessoesConcluidasNaSemana}{' '}
+                {d.sessoesConcluidasNaSemana === 1 ? 'concluída' : 'concluídas'} ·{' '}
+                {d.sessoesAgendadasNaSemana} {d.sessoesAgendadasNaSemana === 1 ? 'agendada' : 'agendadas'} ·{' '}
+                <Link to="/clientes">
+                  {d.clientesAtivos} {d.clientesAtivos === 1 ? 'cliente ativo' : 'clientes ativos'}
+                </Link>
+              </p>
             </section>
-          </>
+          </div>
         )}
       </Conteudo>
+
+      {registrando && (
+        <EditorProntuario
+          aberto
+          sessao={registrando}
+          aoFechar={() => setRegistrando(null)}
+          aoSalvar={() => {
+            setRegistrando(null);
+            recarregar();
+          }}
+        />
+      )}
     </div>
   );
+}
+
+/** Uma frase no lugar de quatro cartoes: o dia em uma leitura. */
+function resumoDoDia(d: Dashboard): string {
+  const total = d.sessoesDeHoje.filter((s) => s.status !== 'CANCELADO').length;
+  const aAtender = d.sessoesDeHoje.filter((s) => s.status === 'AGENDADO').length;
+  if (total === 0) return 'Nenhuma sessão marcada para hoje.';
+  const sessoes = `${total} ${total === 1 ? 'sessão' : 'sessões'} hoje`;
+  if (aAtender === 0) return `${sessoes} · todas atendidas`;
+  return `${sessoes} · ${aAtender} ainda por atender`;
 }
 
 function LinhaSessao({ sessao }: { sessao: Agendamento }) {
   const navegar = useNavigate();
   return (
-    <button
-      type="button"
-      className={`session${sessao.status === 'CANCELADO' ? ' session-cancelada' : ''}`}
-      onClick={() => navegar(`/clientes/${sessao.clienteId}`)}
-    >
-      <span className="session-time">{formatarHora(sessao.hora)}</span>
-      <span className="session-main">
-        <span className="session-name">{sessao.nomeCliente}</span>
-        <span className="session-type">
-          {sessao.tipoTerapia} · {formatarDuracao(sessao.duracao)}
+    <li>
+      <button
+        type="button"
+        className={`session${sessao.status === 'CANCELADO' ? ' session-cancelada' : ''}`}
+        onClick={() => navegar(`/clientes/${sessao.clienteId}`)}
+      >
+        <span className="session-time">
+          {formatarHora(sessao.hora)}
+          <span className="session-fim">{horaFinal(sessao.hora, sessao.duracao)}</span>
         </span>
-      </span>
-      <EtiquetaStatus status={sessao.status} />
-    </button>
+        <span className="session-main">
+          <span className="session-name">{sessao.nomeCliente}</span>
+          <span className="session-type">
+            {sessao.tipoTerapia} · {formatarDuracao(sessao.duracao)}
+          </span>
+        </span>
+        <EtiquetaStatus status={sessao.status} />
+      </button>
+    </li>
   );
 }
 
-function ItemProximo({ sessao }: { sessao: Agendamento }) {
+function ItemProximo({ sessao, hoje }: { sessao: Agendamento; hoje: string }) {
   const navegar = useNavigate();
   return (
     <button type="button" className="list-item" onClick={() => navegar(`/clientes/${sessao.clienteId}`)}>
-      <span className="avatar" aria-hidden="true">
-        {iniciais(sessao.nomeCliente)}
+      <span className="list-item-quando">
+        <span className="list-item-quando-dia">{dataRelativaCurta(sessao.data, hoje)}</span>
+        <span className="list-item-quando-hora">{formatarHora(sessao.hora)}</span>
       </span>
       <span className="list-item-main">
         <span className="list-item-title">{sessao.nomeCliente}</span>
-        <span className="list-item-meta">
-          {formatarDiaMes(sessao.data)} · {formatarHora(sessao.hora)} · {sessao.tipoTerapia}
-        </span>
+        <span className="list-item-meta">{sessao.tipoTerapia}</span>
       </span>
     </button>
   );

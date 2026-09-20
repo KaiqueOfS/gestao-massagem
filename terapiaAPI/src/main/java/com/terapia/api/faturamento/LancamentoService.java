@@ -56,7 +56,7 @@ public class LancamentoService {
     public List<LancamentoResponse> listar(LocalDate inicio, LocalDate fim,
             StatusLancamento status, UUID clienteId) {
         if (inicio != null && fim != null && fim.isBefore(inicio)) {
-            throw new OperacaoInvalidaException("A data final nao pode ser anterior a data inicial.");
+            throw new OperacaoInvalidaException("A data final não pode ser anterior à data inicial.");
         }
         List<Lancamento> lancamentos = lancamentoRepository.buscar(inicio, fim, status, clienteId);
         Map<UUID, Integer> posicoes = posicoesNosPacotes(lancamentos);
@@ -76,10 +76,10 @@ public class LancamentoService {
 
         if (agendamento.getStatus() != StatusAgendamento.CONCLUIDO) {
             throw new OperacaoInvalidaException(
-                    "O lancamento financeiro so pode ser registrado depois que a sessao for concluida.");
+                    "O lançamento financeiro só pode ser registrado depois que a sessão for concluída.");
         }
         if (lancamentoRepository.existsByAgendamentoId(agendamento.getId())) {
-            throw new RegraDeNegocioException("Esta sessao ja tem um lancamento financeiro registrado.");
+            throw new RegraDeNegocioException("Esta sessão já tem um lançamento financeiro registrado.");
         }
 
         Pacote pacote = null;
@@ -87,7 +87,7 @@ public class LancamentoService {
             pacote = pacoteRepository
                     .findAtivoDoClienteParaAtualizar(agendamento.getCliente().getId())
                     .orElseThrow(() -> new RegraDeNegocioException(
-                            "Este cliente nao tem pacote ativo. Crie o pacote ou registre a sessao como avulsa."));
+                            "Este cliente não tem pacote ativo. Crie o pacote ou registre a sessão como avulsa."));
             pacote.consumirSessao();
         }
 
@@ -163,7 +163,7 @@ public class LancamentoService {
 
     private Lancamento buscarEntidade(UUID id) {
         return lancamentoRepository.findByIdCompleto(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Lancamento nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Lançamento não encontrado."));
     }
 
     private LancamentoResponse comPosicao(Lancamento lancamento) {
