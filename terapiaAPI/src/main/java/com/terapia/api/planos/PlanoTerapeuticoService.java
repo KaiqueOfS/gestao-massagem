@@ -60,7 +60,7 @@ public class PlanoTerapeuticoService {
     @Transactional
     public void excluir(UUID id) {
         PlanoTerapeutico plano = planoRepository.findById(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Plano terapeutico nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Plano terapêutico não encontrado."));
         planoRepository.delete(plano);
     }
 
@@ -68,7 +68,7 @@ public class PlanoTerapeuticoService {
 
     private PlanoTerapeutico buscarEntidade(UUID id) {
         return planoRepository.findByIdComCliente(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Plano terapeutico nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Plano terapêutico não encontrado."));
     }
 
     private void aplicar(PlanoTerapeutico plano, SalvarPlanoRequest req) {

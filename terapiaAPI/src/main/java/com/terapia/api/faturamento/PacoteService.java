@@ -50,7 +50,7 @@ public class PacoteService {
 
         if (pacoteRepository.existsByClienteIdAndAtivoTrue(cliente.getId())) {
             throw new RegraDeNegocioException(
-                    "Este cliente ja tem um pacote ativo. Encerre o pacote atual antes de criar outro.");
+                    "Este cliente já tem um pacote ativo. Encerre o pacote atual antes de criar outro.");
         }
 
         Pacote pacote = new Pacote(cliente, req.totalSessoes(), req.valorTotal(),
@@ -82,7 +82,7 @@ public class PacoteService {
         Pacote pacote = buscarEntidade(id);
         if (pacote.getSessoesRealizadas() > 0) {
             throw new RegraDeNegocioException(
-                    "Este pacote ja tem sessoes utilizadas e faz parte do historico financeiro. "
+                    "Este pacote já tem sessões utilizadas e faz parte do histórico financeiro. "
                     + "Encerre o pacote em vez de exclui-lo.");
         }
         pacoteRepository.delete(pacote);
@@ -90,7 +90,7 @@ public class PacoteService {
 
     private Pacote buscarEntidade(UUID id) {
         return pacoteRepository.findByIdComCliente(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Pacote nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Pacote não encontrado."));
     }
 
     private String limpar(String valor) {

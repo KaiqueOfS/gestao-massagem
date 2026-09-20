@@ -40,7 +40,7 @@ export function AppShell() {
   return (
     <div className="app-shell">
       <a className="skip-link" href="#conteudo">
-        Pular para o conteudo
+        Pular para o conteúdo
       </a>
 
       <header className="topbar">
@@ -67,11 +67,11 @@ export function AppShell() {
       <nav
         id="navegacao-principal"
         className={`sidebar${menuAberto ? ' sidebar-open' : ''}`}
-        aria-label="Navegacao principal"
+        aria-label="Navegação principal"
       >
         <div className="sidebar-brand">
           <p className="sidebar-brand-name">Terapia</p>
-          <p className="sidebar-brand-sub">Gestao de atendimentos</p>
+          <p className="sidebar-brand-sub">Gestão de atendimentos</p>
         </div>
 
         <div className="sidebar-nav">

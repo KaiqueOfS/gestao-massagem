@@ -1,6 +1,7 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Conteudo, EsqueletoLista, Vazio } from '../components/Estados';
+import { IconeAnterior, IconeFeito, IconeProximo } from '../components/Icones';
 import { MenuAcoes } from '../components/MenuAcoes';
 import { ConfirmarAcao } from '../components/Modal';
 import { useAvisos } from '../components/Toast';
@@ -14,13 +15,18 @@ import {
   nomeDoMes,
   paraDataLocal,
   paraIso,
+  paraMesIso,
 } from '../lib/format';
-import type { Agendamento } from '../lib/types';
+import type { Agendamento, Lancamento, Prontuario } from '../lib/types';
 import { useRecurso } from '../lib/useRecurso';
-import { EtiquetaStatus } from './partes/EtiquetaStatus';
+import { EditorProntuario } from './partes/EditorProntuario';
+import { EtiquetaPagamento, EtiquetaStatus } from './partes/EtiquetaStatus';
 import { FormularioAgendamento } from './partes/FormularioAgendamento';
+import { FormularioLancamento } from './partes/FormularioLancamento';
 
-const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab'];
+const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+type Confirmacao = { tipo: 'cancelar' | 'excluir'; sessao: Agendamento };
 
 /**
  * Agenda: calendario do mes ao lado das sessoes do dia selecionado.
@@ -28,6 +34,9 @@ const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sab'];
  * O mes inteiro vem numa unica requisicao — uma agenda pessoal tem dezenas
  * de sessoes por mes, nao milhares, entao filtrar o dia em memoria evita uma
  * ida ao servidor a cada clique no calendario.
+ *
+ * A sessao concluida continua util aqui: e dela que saem o registro clinico e
+ * a cobranca, os dois passos que sempre vem depois de atender.
  */
 export function AgendaPage() {
   const avisos = useAvisos();
@@ -39,74 +48,137 @@ export function AgendaPage() {
   const [diaSelecionado, setDiaSelecionado] = useState<string>(hojeIso());
   const [formularioAberto, setFormularioAberto] = useState(false);
   const [emEdicao, setEmEdicao] = useState<Agendamento | null>(null);
-  const [paraExcluir, setParaExcluir] = useState<Agendamento | null>(null);
-  const [processando, setProcessando] = useState(false);
+  const [confirmacao, setConfirmacao] = useState<Confirmacao | null>(null);
+  const [processando, setProcessando] = useState<string | null>(null);
+  const [registrando, setRegistrando] = useState<Agendamento | null>(null);
+  const [cobrando, setCobrando] = useState<Agendamento | null>(null);
+  const [versaoProntuarios, setVersaoProntuarios] = useState(0);
+  const painelDiaRef = useRef<HTMLElement>(null);
 
   const inicio = paraIso(new Date(mesVisivel.getFullYear(), mesVisivel.getMonth(), 1));
   const fim = paraIso(new Date(mesVisivel.getFullYear(), mesVisivel.getMonth() + 1, 0));
+  const mes = paraMesIso(mesVisivel);
 
   const buscar = useCallback(
-    (sinal: AbortSignal) =>
-      api.get<Agendamento[]>(`/api/agendamentos?inicio=${inicio}&fim=${fim}`, sinal),
+    (sinal: AbortSignal) => api.get<Agendamento[]>(`/api/agendamentos?inicio=${inicio}&fim=${fim}`, sinal),
     [inicio, fim],
   );
   const { dados, carregando, erro, recarregar } = useRecurso(buscar, [inicio, fim]);
 
+  // Cobrancas do mes: dizem quais sessoes concluidas ainda faltam cobrar.
+  const buscarLancamentos = useCallback(
+    (sinal: AbortSignal) => api.get<Lancamento[]>(`/api/lancamentos?mes=${mes}`, sinal),
+    [mes],
+  );
+  const lancamentos = useRecurso(buscarLancamentos, [mes]);
+
   const sessoes = useMemo(() => dados ?? [], [dados]);
 
-  /** Dias que tem ao menos uma sessao nao cancelada, para o ponto no calendario. */
-  const diasComSessao = useMemo(() => {
-    const conjunto = new Set<string>();
+  const porDia = useMemo(() => {
+    const mapa = new Map<string, number>();
     for (const sessao of sessoes) {
-      if (sessao.status !== 'CANCELADO') conjunto.add(sessao.data);
+      if (sessao.status !== 'CANCELADO') mapa.set(sessao.data, (mapa.get(sessao.data) ?? 0) + 1);
     }
-    return conjunto;
+    return mapa;
   }, [sessoes]);
 
   const sessoesDoDia = useMemo(
-    () => sessoes.filter((s) => s.data === diaSelecionado),
+    () => sessoes.filter((s) => s.data === diaSelecionado).sort((a, b) => a.hora.localeCompare(b.hora)),
     [sessoes, diaSelecionado],
   );
 
+  const cobrancaPorSessao = useMemo(() => {
+    const mapa = new Map<string, Lancamento>();
+    for (const l of lancamentos.dados ?? []) mapa.set(l.agendamentoId, l);
+    return mapa;
+  }, [lancamentos.dados]);
+
+  const registradas = useSessoesComProntuario(sessoesDoDia, versaoProntuarios);
+
+  // Para o formulario: terapias ja usadas e a ultima de cada cliente.
+  const { terapiasRecentes, ultimaTerapiaPorCliente } = useMemo(() => {
+    const ordenadas = [...sessoes].sort((a, b) => `${b.data}${b.hora}`.localeCompare(`${a.data}${a.hora}`));
+    const ultima = new Map<string, string>();
+    for (const s of ordenadas) if (!ultima.has(s.clienteId)) ultima.set(s.clienteId, s.tipoTerapia);
+    return {
+      terapiasRecentes: [...new Set(ordenadas.map((s) => s.tipoTerapia))].slice(0, 8),
+      ultimaTerapiaPorCliente: ultima,
+    };
+  }, [sessoes]);
+
   const celulas = useMemo(() => montarGradeDoMes(mesVisivel), [mesVisivel]);
+  const hoje = hojeIso();
 
   function mudarMes(delta: number) {
     setMesVisivel((atual) => new Date(atual.getFullYear(), atual.getMonth() + delta, 1));
   }
 
-  async function alterarStatus(sessao: Agendamento, status: 'CONCLUIDO' | 'CANCELADO') {
-    try {
-      await api.patch(`/api/agendamentos/${sessao.id}/status`, { status });
-      avisos.sucesso(status === 'CONCLUIDO' ? 'Sessao concluida.' : 'Sessao cancelada.');
-      recarregar();
-    } catch (e) {
-      avisos.erro(e instanceof ApiError ? e.message : 'Nao foi possivel alterar a sessao.');
+  function escolherDia(dia: string) {
+    setDiaSelecionado(dia);
+    // No celular o calendario empilha acima da lista: sem isto, cada toque
+    // num dia exigiria rolar para ver as sessoes dele.
+    if (window.matchMedia('(max-width: 1024px)').matches) {
+      const reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      requestAnimationFrame(() =>
+        painelDiaRef.current?.scrollIntoView({ behavior: reduzir ? 'auto' : 'smooth', block: 'start' }),
+      );
     }
   }
 
-  async function confirmarExclusao() {
-    if (!paraExcluir) return;
-    setProcessando(true);
+  async function concluir(sessao: Agendamento) {
+    setProcessando(sessao.id);
     try {
-      await api.delete(`/api/agendamentos/${paraExcluir.id}`);
-      avisos.sucesso('Agendamento excluido.');
-      setParaExcluir(null);
+      await api.patch(`/api/agendamentos/${sessao.id}/status`, { status: 'CONCLUIDO' });
+      avisos.sucesso(`Sessão de ${primeiroNome(sessao.nomeCliente)} concluída.`, {
+        rotulo: 'Registrar prontuário',
+        aoEscolher: () => setRegistrando({ ...sessao, status: 'CONCLUIDO' }),
+      });
       recarregar();
     } catch (e) {
-      avisos.erro(e instanceof ApiError ? e.message : 'Nao foi possivel excluir.');
+      avisos.erro(e instanceof ApiError ? e.message : 'Não foi possível concluir a sessão.');
     } finally {
-      setProcessando(false);
+      setProcessando(null);
     }
   }
+
+  async function confirmar() {
+    if (!confirmacao) return;
+    const { tipo, sessao } = confirmacao;
+    setProcessando(sessao.id);
+    try {
+      if (tipo === 'cancelar') {
+        await api.patch(`/api/agendamentos/${sessao.id}/status`, { status: 'CANCELADO' });
+        avisos.sucesso('Sessão cancelada. O horário ficou livre.');
+      } else {
+        await api.delete(`/api/agendamentos/${sessao.id}`);
+        avisos.sucesso('Agendamento excluído.');
+      }
+      setConfirmacao(null);
+      recarregar();
+    } catch (e) {
+      avisos.erro(e instanceof ApiError ? e.message : 'Não foi possível concluir a ação.');
+    } finally {
+      setProcessando(null);
+    }
+  }
+
+  const rotuloDia = diaSelecionado === hoje ? 'Hoje' : formatarDataExtenso(diaSelecionado);
+  const ativasNoDia = sessoesDoDia.filter((s) => s.status !== 'CANCELADO').length;
 
   return (
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Agenda</p>
-          <h1 className="page-title" style={{ marginTop: 'var(--space-2)' }}>
-            Seus <strong>atendimentos</strong>
-          </h1>
+          <h1 className="page-title">Agenda</h1>
+          {/* So quando o mes visivel contem hoje: em outro mes, a contagem
+              diria "nenhuma sessao hoje" sem ter olhado para hoje. */}
+          {hoje >= inicio && hoje <= fim && dados && (
+            <p className="page-subtitle">
+              {porDia.get(hoje)
+                ? `${porDia.get(hoje)} ${porDia.get(hoje) === 1 ? 'sessão' : 'sessões'} hoje`
+                : 'Nenhuma sessão hoje'}
+            </p>
+          )}
         </div>
         <button
           type="button"
@@ -121,32 +193,28 @@ export function AgendaPage() {
       </header>
 
       <div className="grid-split">
-        <section className="card" aria-label="Calendario">
+        <section className="card" aria-label="Calendário">
           <div className="calendar-head">
-            <div>
-              <p className="calendar-month">
-                {nomeDoMes(mesVisivel.getMonth())} {mesVisivel.getFullYear()}
-              </p>
-            </div>
+            <h2 className="calendar-month" aria-live="polite">
+              {nomeDoMes(mesVisivel.getMonth())} {mesVisivel.getFullYear()}
+            </h2>
             <div className="calendar-nav">
               <button
                 type="button"
                 className="calendar-nav-btn"
                 onClick={() => mudarMes(-1)}
-                aria-label="Mes anterior"
+                aria-label="Mês anterior"
               >
-                ←
+                <IconeAnterior />
               </button>
               <button
                 type="button"
-                className="calendar-nav-btn"
+                className="calendar-nav-btn calendar-nav-hoje"
                 onClick={() => {
-                  const hoje = new Date();
-                  setMesVisivel(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
-                  setDiaSelecionado(hojeIso());
+                  const agora = new Date();
+                  setMesVisivel(new Date(agora.getFullYear(), agora.getMonth(), 1));
+                  escolherDia(hojeIso());
                 }}
-                aria-label="Ir para hoje"
-                style={{ width: 'auto', padding: '0 var(--space-3)', fontSize: 'var(--text-sm)' }}
               >
                 Hoje
               </button>
@@ -154,9 +222,9 @@ export function AgendaPage() {
                 type="button"
                 className="calendar-nav-btn"
                 onClick={() => mudarMes(1)}
-                aria-label="Proximo mes"
+                aria-label="Próximo mês"
               >
-                →
+                <IconeProximo />
               </button>
             </div>
           </div>
@@ -170,36 +238,50 @@ export function AgendaPage() {
           </div>
 
           <div className="days">
-            {celulas.map((celula, indice) =>
-              celula === null ? (
-                <span key={`vazio-${indice}`} className="day day-outside" aria-hidden="true" />
-              ) : (
+            {celulas.map((celula, indice) => {
+              if (celula === null) {
+                return <span key={`vazio-${indice}`} className="day day-outside" aria-hidden="true" />;
+              }
+              const quantidade = porDia.get(celula) ?? 0;
+              return (
                 <button
                   key={celula}
                   type="button"
-                  className={`day${celula === hojeIso() ? ' day-today' : ''}`}
+                  className={`day${celula === hoje ? ' day-today' : ''}${celula < hoje ? ' day-past' : ''}`}
                   aria-pressed={celula === diaSelecionado}
-                  aria-label={formatarDataExtenso(celula)}
-                  onClick={() => setDiaSelecionado(celula)}
+                  aria-current={celula === hoje ? 'date' : undefined}
+                  aria-label={`${formatarDataExtenso(celula)}${
+                    quantidade ? `, ${quantidade} ${quantidade === 1 ? 'sessão' : 'sessões'}` : ''
+                  }`}
+                  onClick={() => escolherDia(celula)}
                 >
                   {paraDataLocal(celula).getDate()}
                   <span className="day-dots" aria-hidden="true">
-                    {diasComSessao.has(celula) && <span className="day-dot" />}
+                    {Array.from({ length: Math.min(quantidade, 3) }).map((_, i) => (
+                      <span key={i} className="day-dot" />
+                    ))}
                   </span>
                 </button>
-              ),
-            )}
+              );
+            })}
           </div>
         </section>
 
-        <section className="card" aria-label="Sessoes do dia">
+        <section className="card painel-dia" aria-labelledby="titulo-dia" ref={painelDiaRef}>
           <div className="card-header">
             <div>
-              <h2 className="card-title">{formatarDataExtenso(diaSelecionado)}</h2>
+              <h2 className="card-title" id="titulo-dia">
+                {rotuloDia}
+              </h2>
               <p className="text-sm muted">
-                {sessoesDoDia.length === 0
-                  ? 'Nenhuma sessao'
-                  : `${sessoesDoDia.length} ${sessoesDoDia.length === 1 ? 'sessao' : 'sessoes'}`}
+                {diaSelecionado === hoje ? `${formatarDataExtenso(diaSelecionado)} · ` : ''}
+                {/* Mesma regra do subtitulo da pagina: sem dados carregados a
+                    contagem diria "nenhuma sessao" sem ter olhado para o dia. */}
+                {!dados
+                  ? '…'
+                  : ativasNoDia === 0
+                    ? 'Nenhuma sessão'
+                    : `${ativasNoDia} ${ativasNoDia === 1 ? 'sessão' : 'sessões'}`}
               </p>
             </div>
           </div>
@@ -215,36 +297,43 @@ export function AgendaPage() {
               sessoesDoDia.length === 0 ? (
                 <Vazio
                   titulo="Dia livre"
-                  texto="Nenhuma sessao marcada para esta data."
+                  texto={diaSelecionado < hoje ? 'Nenhuma sessão registrada nesta data.' : 'Nenhuma sessão marcada para esta data.'}
                   acao={
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={() => {
-                        setEmEdicao(null);
-                        setFormularioAberto(true);
-                      }}
-                    >
-                      Agendar nesta data
-                    </button>
+                    diaSelecionado >= hoje ? (
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => {
+                          setEmEdicao(null);
+                          setFormularioAberto(true);
+                        }}
+                      >
+                        Agendar nesta data
+                      </button>
+                    ) : undefined
                   }
                 />
               ) : (
-                <div className="stack" style={{ padding: 'var(--space-5)' }}>
+                <ol className="linha-do-dia">
                   {sessoesDoDia.map((sessao) => (
                     <CartaoSessao
                       key={sessao.id}
                       sessao={sessao}
+                      processando={processando === sessao.id}
+                      registrada={registradas?.has(sessao.id)}
+                      cobranca={lancamentos.dados ? (cobrancaPorSessao.get(sessao.id) ?? null) : undefined}
                       aoEditar={() => {
                         setEmEdicao(sessao);
                         setFormularioAberto(true);
                       }}
-                      aoConcluir={() => void alterarStatus(sessao, 'CONCLUIDO')}
-                      aoCancelar={() => void alterarStatus(sessao, 'CANCELADO')}
-                      aoExcluir={() => setParaExcluir(sessao)}
+                      aoConcluir={() => void concluir(sessao)}
+                      aoCancelar={() => setConfirmacao({ tipo: 'cancelar', sessao })}
+                      aoExcluir={() => setConfirmacao({ tipo: 'excluir', sessao })}
+                      aoRegistrar={() => setRegistrando(sessao)}
+                      aoCobrar={() => setCobrando(sessao)}
                     />
                   ))}
-                </div>
+                </ol>
               )
             }
           </Conteudo>
@@ -254,24 +343,70 @@ export function AgendaPage() {
       <FormularioAgendamento
         aberto={formularioAberto}
         agendamento={emEdicao}
-        dataPadrao={diaSelecionado}
+        dataPadrao={diaSelecionado >= hoje ? diaSelecionado : hoje}
+        terapiasRecentes={terapiasRecentes}
+        ultimaTerapiaPorCliente={ultimaTerapiaPorCliente}
         aoFechar={() => setFormularioAberto(false)}
-        aoSalvar={() => {
+        aoSalvar={(salvo) => {
           setFormularioAberto(false);
+          if (salvo) {
+            const data = paraDataLocal(salvo.data);
+            setMesVisivel(new Date(data.getFullYear(), data.getMonth(), 1));
+            setDiaSelecionado(salvo.data);
+          }
           recarregar();
         }}
       />
 
       <ConfirmarAcao
-        aberto={paraExcluir !== null}
+        aberto={confirmacao?.tipo === 'cancelar'}
+        titulo="Cancelar sessão"
+        mensagem={
+          confirmacao
+            ? `Cancelar a sessão de ${confirmacao.sessao.nomeCliente} (${formatarDataExtenso(confirmacao.sessao.data)}, ${formatarHora(confirmacao.sessao.hora)})? O horário fica livre e a sessão continua no histórico como cancelada. Não é possível reverter.`
+            : ''
+        }
+        rotuloConfirmar="Cancelar sessão"
+        processando={processando !== null}
+        aoConfirmar={() => void confirmar()}
+        aoCancelar={() => setConfirmacao(null)}
+      />
+
+      <ConfirmarAcao
+        aberto={confirmacao?.tipo === 'excluir'}
         titulo="Excluir agendamento"
-        mensagem={`Excluir a sessao de ${paraExcluir?.nomeCliente ?? ''} em ${
-          paraExcluir ? formatarDataExtenso(paraExcluir.data) : ''
-        }? Esta acao nao pode ser desfeita.`}
+        mensagem={
+          confirmacao
+            ? `Excluir a sessão de ${confirmacao.sessao.nomeCliente} em ${formatarDataExtenso(confirmacao.sessao.data)}? Ela some da agenda e do histórico. Use "Cancelar sessão" se quiser manter o registro.`
+            : ''
+        }
         rotuloConfirmar="Excluir"
-        processando={processando}
-        aoConfirmar={() => void confirmarExclusao()}
-        aoCancelar={() => setParaExcluir(null)}
+        processando={processando !== null}
+        aoConfirmar={() => void confirmar()}
+        aoCancelar={() => setConfirmacao(null)}
+      />
+
+      {registrando && (
+        <EditorProntuario
+          aberto
+          sessao={registrando}
+          aoFechar={() => setRegistrando(null)}
+          aoSalvar={() => {
+            setRegistrando(null);
+            setVersaoProntuarios((v) => v + 1);
+            recarregar();
+          }}
+        />
+      )}
+
+      <FormularioLancamento
+        aberto={cobrando !== null}
+        agendamentoInicial={cobrando?.id}
+        aoFechar={() => setCobrando(null)}
+        aoSalvar={() => {
+          setCobrando(null);
+          lancamentos.recarregar();
+        }}
       />
     </div>
   );
@@ -279,26 +414,37 @@ export function AgendaPage() {
 
 function CartaoSessao({
   sessao,
+  processando,
+  registrada,
+  cobranca,
   aoEditar,
   aoConcluir,
   aoCancelar,
   aoExcluir,
+  aoRegistrar,
+  aoCobrar,
 }: {
   sessao: Agendamento;
+  processando: boolean;
+  /** undefined enquanto carrega: sem rotulo errado piscando na tela. */
+  registrada: boolean | undefined;
+  cobranca: Lancamento | null | undefined;
   aoEditar: () => void;
   aoConcluir: () => void;
   aoCancelar: () => void;
   aoExcluir: () => void;
+  aoRegistrar: () => void;
+  aoCobrar: () => void;
 }) {
-  const agendada = sessao.status === 'AGENDADO';
-
   return (
-    <article
-      className={`session${sessao.status === 'CANCELADO' ? ' session-cancelada' : ''}`}
-      style={{ flexDirection: 'column', alignItems: 'stretch', gap: 'var(--space-3)' }}
+    <li
+      className={`session session-cartao${sessao.status === 'CANCELADO' ? ' session-cancelada' : ''}`}
     >
-      <div className="row" style={{ flexWrap: 'nowrap' }}>
-        <span className="session-time">{formatarHora(sessao.hora)}</span>
+      <div className="session-linha">
+        <span className="session-time">
+          {formatarHora(sessao.hora)}
+          <span className="session-fim">{horaFinal(sessao.hora, sessao.duracao)}</span>
+        </span>
         <span className="session-main">
           {/* O nome e o caminho natural para a ficha: nao gasta um botao
               da barra de acoes com "abrir cliente". */}
@@ -306,34 +452,88 @@ function CartaoSessao({
             {sessao.nomeCliente}
           </Link>
           <span className="session-type">
-            {sessao.tipoTerapia} · ate {horaFinal(sessao.hora, sessao.duracao)} (
-            {formatarDuracao(sessao.duracao)})
+            {sessao.tipoTerapia} · {formatarDuracao(sessao.duracao)}
           </span>
         </span>
         <EtiquetaStatus status={sessao.status} />
       </div>
 
-      {agendada && (
-        <div className="row" style={{ gap: 'var(--space-2)', justifyContent: 'flex-end' }}>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={aoEditar}>
+      {sessao.status === 'AGENDADO' && (
+        <div className="session-acoes">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={aoEditar} disabled={processando}>
             Editar
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={aoConcluir}>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={aoConcluir} disabled={processando}>
+            {processando ? <span className="spinner" aria-hidden="true" /> : <IconeFeito />}
             Concluir
           </button>
           {/* Cancelar e excluir sao raras e irreversiveis: ficam no menu,
-              fora do caminho do clique do dia a dia. */}
+              fora do caminho do clique do dia a dia — e pedem confirmacao. */}
           <MenuAcoes
-            rotulo="Mais acoes da sessao"
+            rotulo={`Mais ações da sessão de ${sessao.nomeCliente}`}
             acoes={[
-              { rotulo: 'Cancelar sessao', aoEscolher: aoCancelar },
+              { rotulo: 'Cancelar sessão', aoEscolher: aoCancelar },
               { rotulo: 'Excluir agendamento', aoEscolher: aoExcluir, destrutiva: true },
             ]}
           />
         </div>
       )}
-    </article>
+
+      {sessao.status === 'CONCLUIDO' && (
+        <div className="session-acoes">
+          {registrada !== undefined && (
+            <button
+              type="button"
+              className={`btn btn-sm ${registrada ? 'btn-ghost' : 'btn-secondary'}`}
+              onClick={aoRegistrar}
+            >
+              {registrada ? 'Ver prontuário' : 'Registrar prontuário'}
+            </button>
+          )}
+          {cobranca === null && (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={aoCobrar}>
+              Cobrar
+            </button>
+          )}
+          {cobranca && <EtiquetaPagamento status={cobranca.status} />}
+        </div>
+      )}
+    </li>
   );
+}
+
+/**
+ * Quais sessoes concluidas do dia ja tem prontuario. Busca os registros por
+ * cliente (poucos por dia) — o endpoint por sessao responderia 404 para cada
+ * pendente, e pendente e justamente o caso comum aqui.
+ */
+function useSessoesComProntuario(sessoesDoDia: Agendamento[], versao: number): Set<string> | undefined {
+  const concluidas = sessoesDoDia.filter((s) => s.status === 'CONCLUIDO');
+  const clientes = [...new Set(concluidas.map((s) => s.clienteId))].sort().join(',');
+  const chave = `${clientes}#${versao}`;
+  const [resultado, setResultado] = useState<{ chave: string; ids: Set<string> } | null>(null);
+
+  useEffect(() => {
+    if (!clientes) return;
+    const controller = new AbortController();
+    Promise.all(
+      clientes
+        .split(',')
+        .map((id) => api.get<Prontuario[]>(`/api/clientes/${id}/prontuarios`, controller.signal)),
+    )
+      .then((listas) => setResultado({ chave, ids: new Set(listas.flat().map((p) => p.agendamentoId)) }))
+      .catch(() => {
+        /* Sem o estado, o botao simplesmente nao aparece; o resto da agenda segue. */
+      });
+    return () => controller.abort();
+  }, [clientes, chave]);
+
+  if (!clientes) return new Set();
+  return resultado?.chave === chave ? resultado.ids : undefined;
+}
+
+function primeiroNome(nome: string): string {
+  return nome.split(' ')[0];
 }
 
 /**

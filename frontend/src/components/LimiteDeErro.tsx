@@ -33,7 +33,7 @@ export class LimiteDeErro extends Component<{ children: ReactNode }, { falhou: b
       <div className="state state-danger" style={{ minHeight: '100vh' }} role="alert">
         <p className="state-title">Algo saiu do esperado</p>
         <p className="state-text">
-          A tela nao pode ser exibida. Seus dados nao foram perdidos — recarregue a pagina para
+          A tela não pôde ser exibida. Seus dados não foram perdidos — recarregue a página para
           continuar.
         </p>
         <div className="row" style={{ justifyContent: 'center' }}>
@@ -47,7 +47,7 @@ export class LimiteDeErro extends Component<{ children: ReactNode }, { falhou: b
               window.location.href = '/';
             }}
           >
-            Voltar ao inicio
+            Voltar ao início
           </button>
         </div>
       </div>

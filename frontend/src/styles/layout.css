@@ -187,72 +187,290 @@
   flex-wrap: wrap;
 }
 
+/* O titulo da pagina diz onde a terapeuta esta; o subtitulo, o que importa
+   ali agora. Sem sobrelinha em caixa-alta: o titulo carrega o proprio peso. */
 .page-title {
   font-family: var(--font-display);
   font-size: var(--text-2xl);
-  font-weight: 300;
-  font-style: italic;
+  font-weight: 500;
   line-height: 1.1;
-  color: var(--texto);
+  letter-spacing: -0.01em;
+  color: var(--texto-forte);
+  text-wrap: balance;
 }
 
-.page-title strong {
-  font-style: normal;
-  font-weight: 600;
+/* O unico momento expressivo do titulo: o dia da semana no dashboard. */
+.page-title em {
+  font-style: italic;
+  font-weight: 300;
 }
 
 .page-subtitle {
-  font-size: var(--text-sm);
+  font-size: var(--text-base);
   color: var(--texto-suave);
   margin-top: var(--space-2);
+}
+
+
+/* Volta para a lista: link com seta desenhada, alvo confortavel. */
+.trilha {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 36px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------------
+   Ficha do cliente
+   ------------------------------------------------------------------------ */
+
+.ficha-topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  flex-wrap: wrap;
+}
+
+.ficha-identidade {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.ficha-nome {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--texto-forte);
+}
+
+.ficha-proxima {
+  margin-top: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--acento);
+  font-weight: 500;
+}
+
+.ficha-proxima:empty {
+  display: none;
+}
+
+.ficha-acoes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ficha-saude {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--space-5) var(--space-8);
+  margin-top: var(--space-6);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--borda);
+}
+
+.ficha-valor {
+  margin-top: var(--space-2);
+  font-size: var(--text-base);
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+/* ------------------------------------------------------------------------
+   Dashboard: hoje e proximos a esquerda, pendencias a direita. No celular,
+   pendencias sobem para logo depois de hoje — e o que pede acao.
+   ------------------------------------------------------------------------ */
+
+.painel-do-dia {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-areas:
+    'hoje pendencias'
+    'proximos pendencias';
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.painel-hoje {
+  grid-area: hoje;
+}
+
+.painel-proximos {
+  grid-area: proximos;
+}
+
+.painel-pendencias {
+  grid-area: pendencias;
+}
+
+.linha-do-dia {
+  list-style: none;
+  margin: 0;
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.session-fim {
+  display: block;
+  font-weight: 400;
+  color: var(--texto-suave);
+  font-size: var(--text-xs);
+}
+
+.pendencias-grupo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  border-bottom: 1px solid var(--borda);
+}
+
+.pendencias-titulo {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--texto);
+}
+
+.contador {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--alerta-lavagem);
+  color: var(--alerta);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pendencias-lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.pendencia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  margin: 0 calc(var(--space-3) * -1);
+  width: calc(100% + var(--space-6));
+  border-radius: var(--radius);
+  text-align: left;
+  transition: background var(--transition);
+}
+
+.pendencia:hover {
+  background: var(--superficie-hover);
+}
+
+.pendencia-texto {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pendencia-nome {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pendencia-meta {
+  font-size: var(--text-sm);
+  color: var(--texto-suave);
+}
+
+.pendencia-acao {
+  flex-shrink: 0;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--acento);
+}
+
+.financeiro-curto {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.financeiro-curto dt {
+  font-size: var(--text-sm);
+  color: var(--texto-suave);
+}
+
+.financeiro-curto dd {
+  margin-top: var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  color: var(--texto-forte);
+}
+
+/* Dinheiro a receber e a unica cifra que pede acao: ganha o tom de alerta. */
+.financeiro-curto .valor-atencao {
+  color: var(--alerta);
+}
+
+.link-seta {
+  align-self: flex-start;
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.pendencias-rodape {
+  padding: var(--space-4) var(--space-6);
+}
+
+/* Quando: "Amanhã" em cima, a hora embaixo — lido antes do nome. */
+.list-item-quando {
+  display: flex;
+  flex-direction: column;
+  width: 76px;
+  flex-shrink: 0;
+}
+
+.list-item-quando-dia {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--texto);
+}
+
+.list-item-quando-hora {
+  font-size: var(--text-sm);
+  color: var(--acento);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ------------------------------------------------------------------------
    Grades das paginas
    ------------------------------------------------------------------------ */
 
-/* minmax de 150px: no celular cabem duas colunas, entao os quatro numeros
-   ficam visiveis de uma vez em vez de empurrar o conteudo para baixo. */
-.grid-stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: var(--space-3);
-}
 
-.stat {
-  background: var(--superficie);
-  border: 1px solid var(--borda);
-  border-radius: var(--radius-lg);
-  padding: var(--space-5);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  /* Sem isto o item de grid nao encolhe abaixo do seu conteudo e um valor
-     em reais estoura o cartao no celular. */
-  min-width: 0;
-}
 
-.stat-highlight {
-  border-color: var(--acento);
-  background: rgba(107, 143, 120, 0.04);
-}
 
-.stat-value {
-  font-family: var(--font-display);
-  /* Fluido: "R$ 1.234,56" e bem mais largo que "12" e precisa caber num
-     cartao de ~150px no celular sem ser cortado. */
-  font-size: clamp(1.375rem, 4.2vw, 2rem);
-  font-weight: 600;
-  line-height: 1.1;
-  color: var(--texto);
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
 
-.stat-sub {
-  font-size: var(--text-sm);
-  color: var(--texto-suave);
-}
 
 .progress {
   height: 6px;
@@ -261,11 +479,210 @@
   overflow: hidden;
 }
 
+/* Escala em vez de largura: anima sem recalcular o layout da lista. */
 .progress-fill {
   height: 100%;
+  width: 100%;
   background: var(--brilho);
   border-radius: var(--radius-pill);
-  transition: width var(--transition);
+  transform-origin: left center;
+  transition: transform var(--transition);
+}
+
+/* ------------------------------------------------------------------------
+   Faturamento
+   ------------------------------------------------------------------------ */
+
+.navegador-mes {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.navegador-mes-rotulo {
+  min-width: 10ch;
+  text-align: center;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--texto);
+}
+
+.navegador-mes-rotulo::first-letter {
+  text-transform: uppercase;
+}
+
+.resumo-cifras {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.resumo-cifra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-6);
+  text-align: left;
+  border-radius: var(--radius-lg) 0 0 0;
+  transition: background var(--transition);
+}
+
+.resumo-cifra + .resumo-cifra {
+  border-left: 1px solid var(--borda);
+  border-radius: 0 var(--radius-lg) 0 0;
+}
+
+.resumo-cifra:hover {
+  background: var(--superficie-hover);
+}
+
+.resumo-cifra[aria-pressed='true'] {
+  background: var(--acento-lavagem);
+}
+
+.resumo-rotulo {
+  font-size: var(--text-sm);
+  font-weight: 500;
+  color: var(--texto-suave);
+}
+
+.resumo-valor {
+  font-family: var(--font-display);
+  font-size: clamp(1.625rem, 4.2vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--texto-forte);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.resumo-cifra-atencao .resumo-valor {
+  color: var(--alerta);
+}
+
+.resumo-sub {
+  font-size: var(--text-sm);
+  color: var(--texto-suave);
+}
+
+.resumo-rodape {
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--borda);
+  font-size: var(--text-sm);
+  color: var(--texto-suave);
+}
+
+.resumo-acao {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  padding: var(--space-3) var(--space-6) var(--space-4);
+  font-size: var(--text-sm);
+  background: var(--alerta-lavagem);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-6) 0;
+}
+
+.filtro-contagem {
+  margin-left: var(--space-2);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.celula-valor {
+  font-weight: 500;
+}
+
+/* Tabela no desktop; no celular cada cobranca vira um bloco de leitura
+   vertical. Rolar uma tabela de lado com o polegar esconde justamente a
+   coluna de acao. */
+@media (max-width: 640px) {
+  .table-responsiva {
+    min-width: 0;
+  }
+
+  .table-responsiva thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .table-responsiva,
+  .table-responsiva tbody,
+  .table-responsiva tr,
+  .table-responsiva td {
+    display: block;
+  }
+
+  .table-responsiva tr {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: var(--space-2) var(--space-4);
+    padding: var(--space-4);
+    border-bottom: 1px solid var(--borda);
+  }
+
+  .table-responsiva tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .table-responsiva td,
+  .table-responsiva tbody tr:last-child td {
+    padding: 0;
+    border: none;
+  }
+
+  .table-responsiva tbody tr:hover td {
+    background: transparent;
+  }
+
+  .table-responsiva .celula-principal {
+    grid-column: 1;
+  }
+
+  .table-responsiva .celula-valor {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: var(--text-base);
+  }
+
+  .table-responsiva td[data-rotulo='Data'],
+  .table-responsiva td[data-rotulo='Forma'] {
+    color: var(--texto-suave);
+  }
+
+  .table-responsiva td[data-rotulo='Data']::before,
+  .table-responsiva td[data-rotulo='Forma']::before {
+    content: attr(data-rotulo) ': ';
+  }
+
+  .table-responsiva .celula-acoes {
+    grid-column: 1 / -1;
+  }
+
+  .table-responsiva .celula-acoes .row {
+    justify-content: flex-end;
+  }
+
+  .resumo-cifra {
+    padding: var(--space-4);
+  }
+
+  .resumo-rodape,
+  .resumo-acao,
+  .filtros {
+    padding-left: var(--space-4);
+    padding-right: var(--space-4);
+  }
 }
 
 /* Duas colunas com a principal maior. Empilha em telas estreitas. */
@@ -307,11 +724,28 @@
 .calendar-nav-btn {
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--nav-borda);
   color: var(--nav-texto-suave);
+}
+
+.calendar-nav-hoje {
+  width: auto;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+}
+
+@media (pointer: coarse), (max-width: 860px) {
+  .calendar-nav-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .calendar-nav-hoje {
+    width: auto;
+  }
 }
 
 .calendar-nav-btn:hover {
@@ -372,6 +806,12 @@
 
 .day-today {
   box-shadow: inset 0 0 0 1px var(--brilho);
+  font-weight: 600;
+}
+
+/* Dias que ja passaram recuam um passo: o olho vai para o que vem. */
+.day-past:not([aria-pressed='true']) {
+  color: var(--texto-suave);
 }
 
 .day-dots {
@@ -406,6 +846,38 @@
 
 .session:hover {
   border-color: var(--acento);
+}
+
+/* Cartao da agenda: nao e clicavel como um todo (tem acoes proprias), entao
+   nao reage ao hover como a linha do dashboard. */
+.session-cartao {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-3);
+}
+
+.session-cartao:hover {
+  border-color: var(--borda);
+}
+
+.session-linha {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.session-acoes {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+/* A lista do dia fica abaixo da barra fixa do celular ao rolar ate ela. */
+.painel-dia {
+  scroll-margin-top: calc(var(--topbar-height) + var(--space-4));
 }
 
 .session-cancelada {
@@ -604,8 +1076,20 @@
    ------------------------------------------------------------------------ */
 
 @media (max-width: 1024px) {
+  /* minmax(0, 1fr), nao 1fr: o minimo automatico da trilha e o min-content
+     do cartao, e o calendario tem min-content maior que um telefone de
+     375px. Com 1fr a trilha estoura o container e a coluna de sabado fica
+     cortada sem scroll para alcanca-la. */
   .grid-split {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .painel-do-dia {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'hoje'
+      'pendencias'
+      'proximos';
   }
 }
 
@@ -662,10 +1146,6 @@
 }
 
 @media (max-width: 520px) {
-  .stat {
-    padding: var(--space-4);
-  }
-
   /* A data de cadastro cede espaco para o nome do cliente, que e o dado
      que identifica a linha: numa tela estreita os dois nao cabem juntos. */
   .list-item-desde {
@@ -687,12 +1167,10 @@
   }
 
   /* Acoes de formulario ocupam a largura toda: alvo grande e sem ambiguidade. */
-  .form-actions,
   .modal-footer {
     flex-direction: column-reverse;
   }
 
-  .form-actions .btn,
   .modal-footer .btn {
     width: 100%;
   }
@@ -732,4 +1210,46 @@
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+
+/* Marca no painel do formulario: aparece so quando o painel lateral (que ja
+   carrega o nome) esta escondido — no celular e no tablet. */
+.login-marca {
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-style: italic;
+  font-weight: 400;
+  color: var(--acento);
+  margin-bottom: var(--space-4);
+}
+
+@media (min-width: 900px) {
+  .login-marca {
+    display: none;
+  }
+}
+
+/* Alvos de toque da casca e dos links de nome: 44px no dedo. Links em
+   linha de texto crescem sem mudar o desenho — so a area clicavel. */
+@media (pointer: coarse), (max-width: 860px) {
+  .menu-btn,
+  .topbar .seletor-tema {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .nav-link,
+  .seletor-tema,
+  .sidebar-logout,
+  .trilha {
+    min-height: 44px;
+  }
+
+  .link-nome,
+  .link-seta {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
+  }
 }

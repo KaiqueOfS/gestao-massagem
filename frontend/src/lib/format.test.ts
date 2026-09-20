@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  capitalizar,
+  dataRelativa,
+  dataRelativaCurta,
   formatarData,
   formatarDataExtenso,
   formatarDuracao,
@@ -9,6 +12,7 @@ import {
   horaFinal,
   idade,
   paraDataLocal,
+  lerValorEmReais,
   paraIso,
   paraMesIso,
 } from './format';
@@ -88,5 +92,51 @@ describe('formatacao de valores e contatos', () => {
     expect(idade(paraIso(fazAmanha))).toBe(29);
 
     expect(idade(null)).toBeNull();
+  });
+});
+
+describe('lerValorEmReais', () => {
+  it('entende virgula decimal e ponto de milhar', () => {
+    expect(lerValorEmReais('180')).toBe(180);
+    expect(lerValorEmReais('180,50')).toBe(180.5);
+    expect(lerValorEmReais('1.800,00')).toBe(1800);
+    expect(lerValorEmReais('R$ 2.160,00')).toBe(2160);
+  });
+
+  it('"1.800" sem virgula e milhar, nunca R$ 1,80', () => {
+    expect(lerValorEmReais('1.800')).toBe(1800);
+    expect(lerValorEmReais('12.000')).toBe(12000);
+  });
+
+  it('ponto sem grupo de milhar e decimal', () => {
+    expect(lerValorEmReais('1800.50')).toBe(1800.5);
+    expect(lerValorEmReais('0.5')).toBe(0.5);
+  });
+
+  it('texto vazio ou sem numero vira NaN', () => {
+    expect(lerValorEmReais('')).toBeNaN();
+    expect(lerValorEmReais('abc')).toBeNaN();
+  });
+});
+
+describe('datas relativas', () => {
+  it('fala hoje, amanha e ontem', () => {
+    expect(dataRelativa('2026-09-18', '2026-09-18')).toBe('Hoje');
+    expect(dataRelativa('2026-09-19', '2026-09-18')).toBe('Amanhã');
+    expect(dataRelativa('2026-09-17', '2026-09-18')).toBe('Ontem');
+    expect(dataRelativa('2026-09-25', '2026-09-18')).toBe('25 de setembro');
+  });
+
+  it('atravessa a virada do mes', () => {
+    expect(dataRelativa('2026-10-01', '2026-09-30')).toBe('Amanhã');
+  });
+
+  it('versao curta cabe numa coluna estreita', () => {
+    expect(dataRelativaCurta('2026-09-19', '2026-09-18')).toBe('Amanhã');
+    expect(dataRelativaCurta('2026-09-20', '2026-09-18')).toBe('dom 20/09');
+  });
+
+  it('capitaliza so a primeira letra', () => {
+    expect(capitalizar('sexta-feira')).toBe('Sexta-feira');
   });
 });

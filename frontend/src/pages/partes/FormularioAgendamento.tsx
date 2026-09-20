@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { type FormEvent, useCallback, useRef, useState } from 'react';
 import { CampoSelecao, CampoTexto } from '../../components/Campo';
+import { EsqueletoFormulario } from '../../components/Estados';
 import { Modal } from '../../components/Modal';
 import { useAvisos } from '../../components/Toast';
 import { ApiError, api } from '../../lib/api';
+import { formatarDuracao, horaFinal } from '../../lib/format';
 import type { Agendamento, ClienteResumo } from '../../lib/types';
 import { useRecurso } from '../../lib/useRecurso';
 
@@ -16,24 +18,70 @@ interface Formulario {
   tipoTerapia: string;
 }
 
+type Erros = Partial<Record<'clienteId' | 'data' | 'hora' | 'tipoTerapia', string>>;
+
 /**
  * Criar ou editar um agendamento.
  *
  * A lista de clientes so traz os ativos: agendar para um cadastro inativo e
  * recusado pelo backend, entao nem oferecemos a opcao.
+ *
+ * Ao escolher o cliente, a terapia da ultima sessao dele entra sozinha no
+ * campo vazio — na pratica, a maioria das sessoes repete a anterior.
  */
 export function FormularioAgendamento({
   aberto,
   agendamento,
   dataPadrao,
+  clienteInicial,
+  terapiasRecentes = [],
+  ultimaTerapiaPorCliente,
   aoFechar,
   aoSalvar,
 }: {
   aberto: boolean;
   agendamento: Agendamento | null;
   dataPadrao: string;
+  /** Aberto a partir da ficha: o cliente ja vem escolhido. */
+  clienteInicial?: string;
+  terapiasRecentes?: string[];
+  ultimaTerapiaPorCliente?: Map<string, string>;
   aoFechar: () => void;
-  aoSalvar: () => void;
+  aoSalvar: (salvo?: Agendamento) => void;
+}) {
+  if (!aberto) return null;
+  return (
+    <Conteudo
+      // Remonta a cada abertura: o formulario nasce do agendamento certo, sem
+      // restos da ultima vez que foi aberto.
+      key={agendamento?.id ?? `novo-${dataPadrao}`}
+      agendamento={agendamento}
+      dataPadrao={dataPadrao}
+      clienteInicial={clienteInicial}
+      terapiasRecentes={terapiasRecentes}
+      ultimaTerapiaPorCliente={ultimaTerapiaPorCliente}
+      aoFechar={aoFechar}
+      aoSalvar={aoSalvar}
+    />
+  );
+}
+
+function Conteudo({
+  agendamento,
+  dataPadrao,
+  clienteInicial,
+  terapiasRecentes,
+  ultimaTerapiaPorCliente,
+  aoFechar,
+  aoSalvar,
+}: {
+  agendamento: Agendamento | null;
+  dataPadrao: string;
+  clienteInicial?: string;
+  terapiasRecentes: string[];
+  ultimaTerapiaPorCliente?: Map<string, string>;
+  aoFechar: () => void;
+  aoSalvar: (salvo?: Agendamento) => void;
 }) {
   const avisos = useAvisos();
   const editando = agendamento !== null;
@@ -42,35 +90,47 @@ export function FormularioAgendamento({
     (sinal: AbortSignal) => api.get<ClienteResumo[]>('/api/clientes?ativo=true', sinal),
     [],
   );
-  const { dados: clientes, carregando: carregandoClientes } = useRecurso(buscarClientes, [aberto], {
-    habilitado: aberto,
-  });
+  const { dados: clientes, carregando: carregandoClientes } = useRecurso(buscarClientes, []);
 
-  const [form, setForm] = useState<Formulario>(() => estadoInicial(agendamento, dataPadrao));
+  const [form, setForm] = useState<Formulario>(() => ({
+    ...estadoInicial(agendamento, dataPadrao),
+    ...(clienteInicial && !agendamento ? { clienteId: clienteInicial } : {}),
+  }));
+  const [erros, setErros] = useState<Erros>({});
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Trava imediata contra envio duplo: o estado so muda no proximo render.
+  const travaRef = useRef(false);
 
-  // Reinicia o formulario a cada abertura: reaproveitar estado antigo faria
-  // a tela abrir com os dados do agendamento anterior.
-  useEffect(() => {
-    if (aberto) {
-      setForm(estadoInicial(agendamento, dataPadrao));
-      setErro(null);
-    }
-  }, [aberto, agendamento, dataPadrao]);
+  function definir<K extends keyof Formulario>(campo: K, valor: Formulario[K]) {
+    setForm((atual) => ({ ...atual, [campo]: valor }));
+    if (campo in erros) setErros((atual) => ({ ...atual, [campo]: undefined }));
+  }
+
+  function escolherCliente(clienteId: string) {
+    setForm((atual) => ({
+      ...atual,
+      clienteId,
+      tipoTerapia: atual.tipoTerapia.trim() ? atual.tipoTerapia : (ultimaTerapiaPorCliente?.get(clienteId) ?? ''),
+    }));
+    setErros((atual) => ({ ...atual, clienteId: undefined, tipoTerapia: undefined }));
+  }
 
   async function aoEnviar(evento: FormEvent) {
     evento.preventDefault();
     setErro(null);
 
-    if (!form.clienteId) {
-      setErro('Escolha o cliente da sessao.');
-      return;
-    }
-    if (!form.tipoTerapia.trim()) {
-      setErro('Informe a terapia da sessao.');
-      return;
-    }
+    const novos: Erros = {};
+    if (!form.clienteId) novos.clienteId = 'Escolha o cliente da sessão.';
+    if (!form.data) novos.data = 'Informe a data.';
+    if (!form.hora) novos.hora = 'Informe o horário de início.';
+    if (!form.tipoTerapia.trim()) novos.tipoTerapia = 'Informe a terapia — por exemplo, Liberação miofascial.';
+    setErros(novos);
+    if (Object.keys(novos).length > 0) return;
+
+    if (travaRef.current) return;
+
+    travaRef.current = true;
 
     setSalvando(true);
     try {
@@ -82,28 +142,31 @@ export function FormularioAgendamento({
         tipoTerapia: form.tipoTerapia.trim(),
       };
 
-      if (editando) {
-        await api.put(`/api/agendamentos/${agendamento.id}`, corpo);
-        avisos.sucesso('Agendamento atualizado.');
-      } else {
-        await api.post('/api/agendamentos', corpo);
-        avisos.sucesso('Agendamento criado.');
-      }
-      aoSalvar();
+      const salvo = editando
+        ? await api.put<Agendamento>(`/api/agendamentos/${agendamento.id}`, corpo)
+        : await api.post<Agendamento>('/api/agendamentos', corpo);
+      avisos.sucesso(editando ? 'Agendamento atualizado.' : 'Sessão agendada.');
+      aoSalvar(salvo);
     } catch (e) {
-      setErro(e instanceof ApiError ? e.message : 'Nao foi possivel salvar o agendamento.');
+      setErro(e instanceof ApiError ? e.message : 'Não foi possível salvar o agendamento. Tente novamente.');
     } finally {
+      travaRef.current = false;
       setSalvando(false);
     }
   }
 
   const semClientes = !carregandoClientes && (clientes?.length ?? 0) === 0;
+  const atalhos = terapiasRecentes.filter((t) => t !== form.tipoTerapia).slice(0, 4);
 
   return (
     <Modal
-      aberto={aberto}
+      aberto
       titulo={editando ? 'Editar agendamento' : 'Novo agendamento'}
-      descricao={editando ? undefined : 'Um horario so aceita uma sessao por vez.'}
+      descricao={
+        form.hora && form.duracao
+          ? `Das ${form.hora} às ${horaFinal(form.hora, form.duracao)}`
+          : 'Um horário aceita uma sessão por vez.'
+      }
       aoFechar={aoFechar}
       rodape={
         <>
@@ -114,29 +177,38 @@ export function FormularioAgendamento({
             type="submit"
             form="form-agendamento"
             className="btn btn-primary"
-            disabled={salvando || semClientes}
+            disabled={salvando || semClientes || carregandoClientes}
           >
-            {salvando ? 'Salvando...' : 'Salvar'}
+            {salvando ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                Salvando…
+              </>
+            ) : editando ? (
+              'Salvar alterações'
+            ) : (
+              'Agendar'
+            )}
           </button>
         </>
       }
     >
-      {semClientes ? (
+      {carregandoClientes ? (
+        <EsqueletoFormulario campos={3} />
+      ) : semClientes ? (
         <p className="state-text">
-          Voce ainda nao tem clientes ativos. Cadastre um cliente antes de marcar uma sessao.
+          Você ainda não tem clientes ativos. Cadastre um cliente antes de marcar uma sessão.
         </p>
       ) : (
         <form id="form-agendamento" className="stack" onSubmit={aoEnviar} noValidate>
           <CampoSelecao
             rotulo="Cliente"
             obrigatorio
+            erro={erros.clienteId}
             value={form.clienteId}
-            onChange={(e) => setForm({ ...form, clienteId: e.target.value })}
-            disabled={carregandoClientes}
+            onChange={(e) => escolherCliente(e.target.value)}
           >
-            <option value="">
-              {carregandoClientes ? 'Carregando clientes...' : 'Selecione o cliente'}
-            </option>
+            <option value="">Selecione o cliente</option>
             {(clientes ?? []).map((cliente) => (
               <option key={cliente.id} value={cliente.id}>
                 {cliente.nome}
@@ -149,44 +221,57 @@ export function FormularioAgendamento({
               rotulo="Data"
               type="date"
               obrigatorio
+              erro={erros.data}
               value={form.data}
-              onChange={(e) => setForm({ ...form, data: e.target.value })}
+              onChange={(e) => definir('data', e.target.value)}
               required
             />
             <CampoTexto
-              rotulo="Hora"
+              rotulo="Início"
               type="time"
               obrigatorio
+              erro={erros.hora}
               value={form.hora}
-              onChange={(e) => setForm({ ...form, hora: e.target.value })}
+              onChange={(e) => definir('hora', e.target.value)}
+              step={300}
               required
             />
           </div>
 
           <CampoSelecao
-            rotulo="Duracao"
+            rotulo="Duração"
             obrigatorio
             value={String(form.duracao)}
-            onChange={(e) => setForm({ ...form, duracao: Number(e.target.value) })}
+            onChange={(e) => definir('duracao', Number(e.target.value))}
           >
             {DURACOES.map((minutos) => (
               <option key={minutos} value={minutos}>
-                {minutos >= 60
-                  ? `${Math.floor(minutos / 60)}h${minutos % 60 ? String(minutos % 60) : ''}`
-                  : `${minutos} minutos`}
+                {formatarDuracao(minutos)}
               </option>
             ))}
           </CampoSelecao>
 
-          <CampoTexto
-            rotulo="Terapia"
-            obrigatorio
-            value={form.tipoTerapia}
-            onChange={(e) => setForm({ ...form, tipoTerapia: e.target.value })}
-            placeholder="Liberacao Miofascial"
-            maxLength={100}
-            required
-          />
+          <div className="field">
+            <CampoTexto
+              rotulo="Terapia"
+              obrigatorio
+              erro={erros.tipoTerapia}
+              value={form.tipoTerapia}
+              onChange={(e) => definir('tipoTerapia', e.target.value)}
+              placeholder="Ex.: Liberação miofascial"
+              maxLength={100}
+              required
+            />
+            {atalhos.length > 0 && (
+              <div className="atalhos" role="group" aria-label="Terapias usadas recentemente">
+                {atalhos.map((t) => (
+                  <button key={t} type="button" className="atalho" onClick={() => definir('tipoTerapia', t)}>
+                    {t}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
 
           {erro && (
             <p className="field-error" role="alert">

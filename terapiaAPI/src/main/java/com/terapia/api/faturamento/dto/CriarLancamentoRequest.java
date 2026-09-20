@@ -14,11 +14,11 @@ import java.util.UUID;
  * como registrar uma cobranca no nome de um cliente diferente do atendido.
  */
 public record CriarLancamentoRequest(
-        @NotNull(message = "Sessao e obrigatoria.") UUID agendamentoId,
-        @NotNull(message = "Valor e obrigatorio.")
-        @DecimalMin(value = "0.00", message = "Valor nao pode ser negativo.")
-        @Digits(integer = 8, fraction = 2, message = "Valor invalido.") BigDecimal valor,
-        @NotNull(message = "Forma de pagamento e obrigatoria.") FormaPagamento formaPagamento,
-        @NotNull(message = "Tipo (avulso ou pacote) e obrigatorio.") TipoLancamento tipo,
+        @NotNull(message = "Sessão é obrigatória.") UUID agendamentoId,
+        @NotNull(message = "Valor é obrigatório.")
+        @DecimalMin(value = "0.00", message = "Valor não pode ser negativo.")
+        @Digits(integer = 8, fraction = 2, message = "Valor inválido.") BigDecimal valor,
+        @NotNull(message = "Forma de pagamento é obrigatória.") FormaPagamento formaPagamento,
+        @NotNull(message = "Tipo (avulso ou pacote) é obrigatório.") TipoLancamento tipo,
         StatusLancamento status
 ) {}

@@ -4,5 +4,5 @@ import com.terapia.api.agendamentos.StatusAgendamento;
 import jakarta.validation.constraints.NotNull;
 
 public record AlterarStatusRequest(
-        @NotNull(message = "Status e obrigatorio.") StatusAgendamento status
+        @NotNull(message = "Status é obrigatório.") StatusAgendamento status
 ) {}

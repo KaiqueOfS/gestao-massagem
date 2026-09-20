@@ -49,10 +49,12 @@ export function ClientesPage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">Clientes</p>
-          <h1 className="page-title" style={{ marginTop: 'var(--space-2)' }}>
-            Seus <strong>pacientes</strong>
-          </h1>
+          <h1 className="page-title">Clientes</h1>
+          {dados && !buscando && (
+            <p className="page-subtitle">
+              {dados.length} {filtro === 'ativos' ? (dados.length === 1 ? 'cliente ativo' : 'clientes ativos') : dados.length === 1 ? 'cliente' : 'clientes'}
+            </p>
+          )}
         </div>
         <button type="button" className="btn btn-primary" onClick={() => setFormularioAberto(true)}>
           Novo cliente
@@ -69,12 +71,13 @@ export function ClientesPage() {
               id="busca-cliente"
               className="input"
               type="search"
-              placeholder="Buscar por nome..."
+              placeholder="Buscar por nome…"
+              autoComplete="off"
               value={busca}
               onChange={(e) => setBusca(e.target.value)}
             />
           </div>
-          <div className="choice-group" role="group" aria-label="Filtrar por situacao">
+          <div className="choice-group" role="group" aria-label="Filtrar por situação">
             <button
               type="button"
               className="choice"
@@ -113,10 +116,25 @@ export function ClientesPage() {
                     </button>
                   }
                 />
+              ) : filtro === 'ativos' ? (
+                <Vazio
+                  titulo="Nenhum cliente ativo"
+                  texto="Cadastre um cliente para começar. Se já houver clientes inativos, eles continuam com o histórico guardado em “Todos”."
+                  acao={
+                    <div className="row" style={{ justifyContent: 'center' }}>
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setFormularioAberto(true)}>
+                        Cadastrar cliente
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFiltro('todos')}>
+                        Ver todos
+                      </button>
+                    </div>
+                  }
+                />
               ) : (
                 <Vazio
                   titulo="Nenhum cliente ainda"
-                  texto="Cadastre seu primeiro paciente para comecar a registrar sessoes e prontuarios."
+                  texto="Cadastre seu primeiro cliente para começar a agendar sessões e registrar prontuários."
                   acao={
                     <button
                       type="button"

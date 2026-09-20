@@ -10,12 +10,12 @@ import java.time.LocalTime;
 import java.util.UUID;
 
 public record AtualizarAgendamentoRequest(
-        @NotNull(message = "Cliente e obrigatorio.") UUID clienteId,
-        @NotNull(message = "Data e obrigatoria.") LocalDate data,
-        @NotNull(message = "Hora e obrigatoria.") LocalTime hora,
-        @NotNull(message = "Duracao e obrigatoria.")
-        @Positive(message = "Duracao deve ser maior que zero.")
-        @Max(value = 480, message = "Duracao maxima de uma sessao e 480 minutos.") Integer duracao,
-        @NotBlank(message = "Tipo de terapia e obrigatorio.")
-        @Size(max = 100, message = "Tipo de terapia deve ter no maximo 100 caracteres.") String tipoTerapia
+        @NotNull(message = "Cliente é obrigatório.") UUID clienteId,
+        @NotNull(message = "Data é obrigatória.") LocalDate data,
+        @NotNull(message = "Hora é obrigatória.") LocalTime hora,
+        @NotNull(message = "Duração é obrigatória.")
+        @Positive(message = "Duração deve ser maior que zero.")
+        @Max(value = 480, message = "A duração máxima de uma sessão é de 480 minutos.") Integer duracao,
+        @NotBlank(message = "Tipo de terapia é obrigatório.")
+        @Size(max = 100, message = "Tipo de terapia deve ter no máximo 100 caracteres.") String tipoTerapia
 ) {}

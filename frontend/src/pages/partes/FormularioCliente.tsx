@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { CampoEscolha, CampoTexto, CampoTextoLongo } from '../../components/Campo';
 import { Modal } from '../../components/Modal';
 import { useAvisos } from '../../components/Toast';
@@ -38,7 +38,8 @@ const VAZIO: Formulario = {
  *
  * Os campos sao os da proposta, nada alem: dados pessoais, saude e
  * modalidade. Campo a mais em ficha clinica e dado sensivel guardado sem
- * necessidade.
+ * necessidade. So o nome e obrigatorio — o cadastro rapido na recepcao nao
+ * pode travar esperando a anamnese inteira.
  */
 export function FormularioCliente({
   aberto,
@@ -58,6 +59,8 @@ export function FormularioCliente({
   const [erroNome, setErroNome] = useState<string | undefined>();
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Trava imediata contra envio duplo: o estado so muda no proximo render.
+  const travaRef = useRef(false);
 
   useEffect(() => {
     if (!aberto) return;
@@ -75,10 +78,12 @@ export function FormularioCliente({
     setErro(null);
 
     if (!form.nome.trim()) {
-      setErroNome('Informe o nome do cliente.');
+      setErroNome('Informe o nome do cliente — é o único campo obrigatório.');
       return;
     }
     setErroNome(undefined);
+    if (travaRef.current) return;
+    travaRef.current = true;
     setSalvando(true);
 
     // Campo em branco vira null: o banco guarda ausencia de dado como null,
@@ -101,11 +106,12 @@ export function FormularioCliente({
       const salvo = editando
         ? await api.put<Cliente>(`/api/clientes/${cliente.id}`, corpo)
         : await api.post<Cliente>('/api/clientes', corpo);
-      avisos.sucesso(editando ? 'Cliente atualizado.' : 'Cliente cadastrado.');
+      avisos.sucesso(editando ? 'Cadastro atualizado.' : 'Cliente cadastrado.');
       aoSalvar(salvo);
     } catch (e) {
-      setErro(e instanceof ApiError ? e.message : 'Nao foi possivel salvar o cliente.');
+      setErro(e instanceof ApiError ? e.message : 'Não foi possível salvar o cliente. Tente novamente.');
     } finally {
+      travaRef.current = false;
       setSalvando(false);
     }
   }
@@ -113,8 +119,8 @@ export function FormularioCliente({
   return (
     <Modal
       aberto={aberto}
-      titulo={editando ? 'Editar cliente' : 'Novo cliente'}
-      descricao={editando ? undefined : 'Somente o nome e obrigatorio; o resto pode vir depois.'}
+      titulo={editando ? 'Editar cadastro' : 'Novo cliente'}
+      descricao={editando ? cliente.nome : 'Só o nome é obrigatório; o resto pode ser preenchido depois.'}
       aoFechar={aoFechar}
       rodape={
         <>
@@ -122,14 +128,23 @@ export function FormularioCliente({
             Cancelar
           </button>
           <button type="submit" form="form-cliente" className="btn btn-primary" disabled={salvando}>
-            {salvando ? 'Salvando...' : 'Salvar cliente'}
+            {salvando ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                Salvando…
+              </>
+            ) : editando ? (
+              'Salvar alterações'
+            ) : (
+              'Cadastrar cliente'
+            )}
           </button>
         </>
       }
     >
-      <form id="form-cliente" className="stack" onSubmit={aoEnviar} noValidate>
-        <div className="form-section">
-          <p className="form-section-title">Dados pessoais</p>
+      <form id="form-cliente" className="stack-lg" onSubmit={aoEnviar} noValidate>
+        <fieldset className="form-section">
+          <legend className="form-section-title">Identificação</legend>
 
           <CampoTexto
             rotulo="Nome completo"
@@ -138,101 +153,107 @@ export function FormularioCliente({
             onChange={(e) => definir('nome', e.target.value)}
             erro={erroNome}
             maxLength={150}
-            autoComplete="name"
+            autoComplete="off"
             required
           />
 
           <div className="form-grid">
+            <CampoTexto
+              rotulo="Telefone / WhatsApp"
+              type="tel"
+              inputMode="tel"
+              value={form.telefone}
+              onChange={(e) => definir('telefone', e.target.value)}
+              placeholder="(11) 99999-0000"
+              maxLength={20}
+              autoComplete="off"
+            />
             <CampoTexto
               rotulo="Data de nascimento"
               type="date"
               value={form.dataNascimento}
               onChange={(e) => definir('dataNascimento', e.target.value)}
             />
-            <CampoTexto
-              rotulo="Telefone / WhatsApp"
-              type="tel"
-              value={form.telefone}
-              onChange={(e) => definir('telefone', e.target.value)}
-              placeholder="(11) 99999-0000"
-              maxLength={20}
-              autoComplete="tel"
-            />
           </div>
 
-          <div className="form-grid">
-            <CampoTexto
-              rotulo="E-mail"
-              type="email"
-              value={form.email}
-              onChange={(e) => definir('email', e.target.value)}
-              maxLength={150}
-              autoComplete="email"
-            />
-            <CampoTexto
-              rotulo="Profissao"
-              value={form.profissao}
-              onChange={(e) => definir('profissao', e.target.value)}
-              maxLength={100}
-            />
-          </div>
-
-          <CampoEscolha<Sexo>
-            rotulo="Sexo"
-            valor={form.sexo}
+          <CampoEscolha<TipoAtendimento>
+            rotulo="Modalidade"
+            valor={form.tipoAtendimento}
             opcoes={[
-              { valor: 'FEMININO', rotulo: 'Feminino' },
-              { valor: 'MASCULINO', rotulo: 'Masculino' },
-              { valor: 'OUTRO', rotulo: 'Outro' },
+              { valor: 'AVULSO', rotulo: 'Sessões avulsas' },
+              { valor: 'PACOTE', rotulo: 'Pacote de sessões' },
             ]}
-            aoMudar={(valor) => definir('sexo', valor)}
-            permiteLimpar
+            aoMudar={(valor) => definir('tipoAtendimento', valor ?? 'AVULSO')}
+            obrigatorio
           />
-        </div>
+        </fieldset>
 
-        <div className="form-section">
-          <p className="form-section-title">Saude e historico</p>
+        <fieldset className="form-section">
+          <legend className="form-section-title">Saúde</legend>
 
           <CampoTextoLongo
             rotulo="Queixa principal"
             value={form.queixaPrincipal}
             onChange={(e) => definir('queixaPrincipal', e.target.value)}
-            placeholder="Dores cronicas no trapezio e cervical..."
+            placeholder="Ex.: dores crônicas no trapézio e na cervical"
             rows={3}
           />
-          <CampoTexto
-            rotulo="Condicoes de saude"
-            value={form.condicoesSaude}
-            onChange={(e) => definir('condicoesSaude', e.target.value)}
-            placeholder="Hipertensao leve (controlada)"
-          />
-          <CampoTexto
-            rotulo="Medicamentos em uso"
-            value={form.medicamentos}
-            onChange={(e) => definir('medicamentos', e.target.value)}
-          />
+          <div className="form-grid">
+            <CampoTexto
+              rotulo="Condições de saúde"
+              value={form.condicoesSaude}
+              onChange={(e) => definir('condicoesSaude', e.target.value)}
+              placeholder="Ex.: hipertensão leve, controlada"
+            />
+            <CampoTexto
+              rotulo="Medicamentos em uso"
+              value={form.medicamentos}
+              onChange={(e) => definir('medicamentos', e.target.value)}
+            />
+          </div>
           <CampoTextoLongo
-            rotulo="Observacoes gerais"
+            rotulo="Observações"
             value={form.observacoes}
             onChange={(e) => definir('observacoes', e.target.value)}
-            placeholder="Contraindicacoes, preferencias ou historico relevante..."
+            placeholder="Ex.: contraindicações, preferências, histórico relevante"
             rows={3}
           />
-        </div>
+        </fieldset>
 
-        <div className="form-section">
-          <p className="form-section-title">Tipo de atendimento</p>
-          <CampoEscolha<TipoAtendimento>
-            rotulo="Modalidade"
-            valor={form.tipoAtendimento}
-            opcoes={[
-              { valor: 'AVULSO', rotulo: 'Avulso' },
-              { valor: 'PACOTE', rotulo: 'Pacote' },
-            ]}
-            aoMudar={(valor) => definir('tipoAtendimento', valor ?? 'AVULSO')}
-            obrigatorio
-          />
-        </div>
+        {/* Dados de contato e perfil: uteis, mas raramente no primeiro
+            cadastro — recolhidos para o formulario nao parecer burocratico. */}
+        <details className="form-mais" open={Boolean(cliente && (cliente.email || cliente.profissao || cliente.sexo))}>
+          <summary>Mais dados pessoais (e-mail, profissão, sexo)</summary>
+          <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
+            <div className="form-grid">
+              <CampoTexto
+                rotulo="E-mail"
+                type="email"
+                value={form.email}
+                onChange={(e) => definir('email', e.target.value)}
+                maxLength={150}
+                autoComplete="off"
+              />
+              <CampoTexto
+                rotulo="Profissão"
+                value={form.profissao}
+                onChange={(e) => definir('profissao', e.target.value)}
+                maxLength={100}
+              />
+            </div>
+            <CampoEscolha<Sexo>
+              rotulo="Sexo"
+              valor={form.sexo}
+              opcoes={[
+                { valor: 'FEMININO', rotulo: 'Feminino' },
+                { valor: 'MASCULINO', rotulo: 'Masculino' },
+                { valor: 'OUTRO', rotulo: 'Outro' },
+              ]}
+              aoMudar={(valor) => definir('sexo', valor)}
+              permiteLimpar
+            />
+          </div>
+        </details>
 
         {erro && (
           <p className="field-error" role="alert">

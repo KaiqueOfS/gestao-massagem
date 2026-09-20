@@ -9,7 +9,9 @@ A regra que orienta o produto:
 
 Nenhum endpoint de IA grava qualquer coisa. A sugestão aparece na tela em um
 bloco identificado, e só entra no prontuário ou no plano quando a terapeuta
-clica em "Usar esta sugestão" — e mesmo aí continua editável antes de salvar.
+clica em "Usar" — acrescentada ao que ela já escreveu, nunca por cima — e continua
+editável antes de salvar. Cada uso pode ser desfeito enquanto o campo não foi
+editado depois; se foi, desfazer é recusado para não apagar o texto dela.
 
 ---
 
@@ -343,9 +345,22 @@ aplicada antes do React montar, para a primeira pintura já sair no tema certo.
 
 ### Contraste
 
-Ambos os temas foram auditados com composição de transparência sobre as quatro
-telas principais: zero falhas WCAG AA. Ao mexer em cor, o mínimo é 4.5:1 para
-texto normal e 3:1 para texto grande.
+Ambos os temas foram auditados com composição de transparência sobre todas as
+telas (dashboard, agenda, clientes, ficha e suas abas, faturamento): zero
+falhas WCAG AA. Ao mexer em cor, o mínimo é 4.5:1 para texto normal (inclusive
+placeholder) e 3:1 para texto grande.
+
+Contorno de campo tem token próprio, `--borda-controle`, calibrado para 3:1
+contra a superfície (WCAG 1.4.11). `--borda` e `--borda-forte` só separam
+superfícies e podem continuar sutis — não use nenhum dos dois em `input`,
+`select` ou `textarea`.
+
+### Toque
+
+Com ponteiro grosso ou abaixo de 860px, todo alvo interativo (botões, abas,
+escolhas, itens de menu, navegação) passa a ter 44px. No desktop com mouse a
+interface continua compacta. As regras ficam no fim de `components.css` e
+`layout.css`, depois das regras-base, para vencer pela ordem.
 
 ## API
 
@@ -423,7 +438,7 @@ Todas as rotas exigem `Authorization: Bearer <accessToken>`, exceto
 
 | Método | Rota                          | O que faz |
 | ------ | ----------------------------- | --------- |
-| GET    | `/api/dashboard`              | Hoje, próximos, semana, pendências |
+| GET    | `/api/dashboard`              | Hoje, próximos, semana e pendências — inclui `sessoesSemProntuario`, as 5 sessões concluídas mais antigas ainda sem registro |
 | GET    | `/api/ia/status`              | Diz se a assistência está disponível |
 | POST   | `/api/ia/sugestoes/tecnicas`  | Sugere técnicas e regiões |
 | POST   | `/api/ia/sugestoes/plano`     | Sugere uma conduta |
@@ -507,6 +522,32 @@ O que está no lugar:
 O prompt de sistema instrui o modelo a não dar diagnóstico, não prescrever
 medicamento e não afirmar certezas clínicas — o texto é ponto de partida para
 revisão.
+
+### Testar com uma chave real, sem versionar o segredo
+
+A chave entra por variável de ambiente na hora de subir a API e não é escrita
+em lugar nenhum. Não crie arquivo com a chave dentro do repositório — nem
+`.env`, nem `application-local.yml`, nem linha comentada.
+
+```bash
+cd terapiaAPI
+ANTHROPIC_API_KEY="sua-chave" ./mvnw spring-boot:run
+```
+
+Confirme que ligou, com a sessão autenticada:
+
+```bash
+curl -s http://localhost:8082/api/ia/status -H "Authorization: Bearer $TOKEN"
+```
+
+`disponivel: true` significa que a chave chegou. A partir daí os botões de
+sugestão aparecem na ficha do cliente. Ao encerrar o teste, basta subir a API
+sem a variável: o sistema volta ao modo manual.
+
+No PowerShell, `$env:ANTHROPIC_API_KEY` persiste pelo resto da sessão do
+terminal — use `$env:ANTHROPIC_API_KEY=$null` ao terminar, ou prefira um
+terminal descartável. Evite passar a chave em linha de comando em máquina
+compartilhada: ela fica no histórico do shell.
 
 ### Sugestão estruturada no plano terapêutico
 
@@ -660,7 +701,6 @@ confirme que o dashboard carrega.
   simultâneas com horários de início diferentes que se sobrepõem ainda podem
   passar as duas; fechar isso exigiria uma constraint de exclusão com
   `btree_gist`, que nem todo Postgres gerenciado permite criar.
-
 - **Sem paginação.** As listagens devolvem tudo. Para uma agenda pessoal (dezenas
   de clientes, dezenas de sessões por mês) isso é adequado; com milhares de
   registros precisaria de paginação.

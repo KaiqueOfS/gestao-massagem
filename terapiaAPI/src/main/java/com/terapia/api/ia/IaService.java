@@ -103,7 +103,7 @@ public class IaService {
     public StatusIaResponse status() {
         if (!claudeClient.configurado()) {
             return new StatusIaResponse(false,
-                    "Assistencia por IA nao configurada. As telas funcionam normalmente em modo manual.");
+                    "Assistência por IA não configurada. As telas funcionam normalmente em modo manual.");
         }
         return new StatusIaResponse(true, null);
     }
@@ -132,8 +132,8 @@ public class IaService {
         acrescentar(prompt, "Terapia indicada pela terapeuta", req.terapiaIndicada());
         acrescentar(prompt, "Regioes do corpo", req.regioesCorporais());
         acrescentar(prompt, "Sintomas", req.sintomas());
-        acrescentar(prompt, "Frequencia dos sintomas", req.frequenciaSintomas());
-        acrescentar(prompt, "Observacoes da terapeuta", req.observacoes());
+        acrescentar(prompt, "Frequência dos sintomas", req.frequenciaSintomas());
+        acrescentar(prompt, "Observações da terapeuta", req.observacoes());
 
         String bruto = claudeClient.completar(INSTRUCAO_PLANO, prompt.toString(), maxTokensPlano);
         return leitor.ler(bruto, claudeClient.getModelo());

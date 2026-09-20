@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class DashboardService {
 
     private static final int MAX_PROXIMOS = 5;
+    private static final int MAX_PENDENTES = 5;
 
     private final AgendamentoRepository agendamentoRepository;
     private final ClienteRepository clienteRepository;
@@ -50,6 +51,8 @@ public class DashboardService {
                         StatusAgendamento.CONCLUIDO),
                 agendamentoRepository.contarPorPeriodoEStatus(inicioSemana, fimSemana,
                         StatusAgendamento.AGENDADO),
-                agendamentoRepository.contarConcluidosSemProntuario());
+                agendamentoRepository.contarConcluidosSemProntuario(),
+                agendamentoRepository.findConcluidosSemProntuario(PageRequest.of(0, MAX_PENDENTES)).stream()
+                        .map(AgendamentoResponse::from).toList());
     }
 }

@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CampoEscolha, CampoSelecao, CampoTexto } from '../../components/Campo';
+import { EsqueletoFormulario } from '../../components/Estados';
 import { Modal } from '../../components/Modal';
 import { useAvisos } from '../../components/Toast';
 import { ApiError, api } from '../../lib/api';
-import { formatarData, formatarHora } from '../../lib/format';
+import { formatarData, formatarHora, lerValorEmReais } from '../../lib/format';
 import type {
   Agendamento,
   FormaPagamento,
@@ -20,43 +21,70 @@ import { useRecurso } from '../../lib/useRecurso';
  * A sessao e escolhida numa lista de concluidas que ainda nao tem
  * lancamento: o backend recusaria a segunda cobranca da mesma sessao, e
  * oferecer a opcao na tela so levaria a um erro evitavel.
+ *
+ * Aberto a partir da agenda, a sessao ja vem escolhida. O valor vem sugerido:
+ * a parcela do pacote, ou o valor da ultima cobranca do mesmo cliente.
  */
 export function FormularioLancamento({
   aberto,
+  agendamentoInicial,
   aoFechar,
   aoSalvar,
 }: {
   aberto: boolean;
+  agendamentoInicial?: string;
+  aoFechar: () => void;
+  aoSalvar: () => void;
+}) {
+  if (!aberto) return null;
+  return (
+    <Formulario
+      key={agendamentoInicial ?? 'novo'}
+      agendamentoInicial={agendamentoInicial}
+      aoFechar={aoFechar}
+      aoSalvar={aoSalvar}
+    />
+  );
+}
+
+function Formulario({
+  agendamentoInicial,
+  aoFechar,
+  aoSalvar,
+}: {
+  agendamentoInicial?: string;
   aoFechar: () => void;
   aoSalvar: () => void;
 }) {
   const avisos = useAvisos();
 
-  const [agendamentoId, setAgendamentoId] = useState('');
+  const [agendamentoId, setAgendamentoId] = useState(agendamentoInicial ?? '');
   const [valor, setValor] = useState('');
+  const [valorTocado, setValorTocado] = useState(false);
   const [formaPagamento, setFormaPagamento] = useState<FormaPagamento>('PIX');
   const [tipo, setTipo] = useState<TipoLancamento>('AVULSO');
   const [status, setStatus] = useState<StatusLancamento>('PAGO');
+  const [erroSessao, setErroSessao] = useState<string | undefined>();
+  const [erroValor, setErroValor] = useState<string | undefined>();
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Trava imediata contra envio duplo: o estado so muda no proximo render.
+  const travaRef = useRef(false);
 
   const buscarSessoes = useCallback(
     (sinal: AbortSignal) => api.get<Agendamento[]>('/api/agendamentos?status=CONCLUIDO', sinal),
     [],
   );
-  const sessoes = useRecurso(buscarSessoes, [aberto], { habilitado: aberto });
+  const sessoes = useRecurso(buscarSessoes, []);
 
-  const buscarLancamentos = useCallback(
-    (sinal: AbortSignal) => api.get<Lancamento[]>('/api/lancamentos', sinal),
-    [],
-  );
-  const lancamentos = useRecurso(buscarLancamentos, [aberto], { habilitado: aberto });
+  const buscarLancamentos = useCallback((sinal: AbortSignal) => api.get<Lancamento[]>('/api/lancamentos', sinal), []);
+  const lancamentos = useRecurso(buscarLancamentos, []);
 
   const buscarPacotes = useCallback(
     (sinal: AbortSignal) => api.get<Pacote[]>('/api/pacotes?ativo=true', sinal),
     [],
   );
-  const pacotes = useRecurso(buscarPacotes, [aberto], { habilitado: aberto });
+  const pacotes = useRecurso(buscarPacotes, []);
 
   const disponiveis = useMemo(() => {
     const jaCobradas = new Set((lancamentos.dados ?? []).map((l) => l.agendamentoId));
@@ -75,15 +103,16 @@ export function FormularioLancamento({
     [pacotes.dados, sessaoEscolhida],
   );
 
-  useEffect(() => {
-    if (!aberto) return;
-    setAgendamentoId('');
-    setValor('');
-    setFormaPagamento('PIX');
-    setTipo('AVULSO');
-    setStatus('PAGO');
-    setErro(null);
-  }, [aberto]);
+  const valorSugerido = useMemo(() => {
+    if (!sessaoEscolhida) return null;
+    if (pacoteDoCliente && pacoteDoCliente.totalSessoes > 0) {
+      return pacoteDoCliente.valorTotal / pacoteDoCliente.totalSessoes;
+    }
+    const ultima = (lancamentos.dados ?? [])
+      .filter((l) => l.clienteId === sessaoEscolhida.clienteId)
+      .sort((a, b) => b.data.localeCompare(a.data))[0];
+    return ultima ? ultima.valor : null;
+  }, [sessaoEscolhida, pacoteDoCliente, lancamentos.dados]);
 
   // Sessao de cliente com pacote ativo ja abre marcada como pacote: e o caso
   // esperado, e errar isso consumiria a sessao do pacote errado.
@@ -91,23 +120,34 @@ export function FormularioLancamento({
     setTipo(pacoteDoCliente ? 'PACOTE' : 'AVULSO');
   }, [pacoteDoCliente]);
 
+  // Valor sugerido so preenche enquanto a terapeuta nao digitou nada.
+  useEffect(() => {
+    if (!valorTocado) setValor(valorSugerido != null ? valorSugerido.toFixed(2).replace('.', ',') : '');
+  }, [valorSugerido, valorTocado]);
+
   async function aoEnviar(evento: FormEvent) {
     evento.preventDefault();
     setErro(null);
 
+    let invalido = false;
     if (!agendamentoId) {
-      setErro('Escolha a sessao que sera cobrada.');
-      return;
+      setErroSessao('Escolha a sessão que será cobrada.');
+      invalido = true;
     }
-    const valorNumerico = Number(valor.replace(',', '.'));
-    if (!Number.isFinite(valorNumerico) || valorNumerico < 0) {
-      setErro('Informe um valor valido.');
-      return;
+    const valorNumerico = lerValorEmReais(valor);
+    if (!valor.trim() || !Number.isFinite(valorNumerico) || valorNumerico < 0) {
+      setErroValor('Informe o valor em reais, por exemplo 180,00.');
+      invalido = true;
     }
+    if (invalido) return;
     if (tipo === 'PACOTE' && !pacoteDoCliente) {
-      setErro('Este cliente nao tem pacote ativo. Crie o pacote ou registre como avulso.');
+      setErro('Este cliente não tem pacote ativo. Crie o pacote ou registre como avulso.');
       return;
     }
+
+    if (travaRef.current) return;
+
+    travaRef.current = true;
 
     setSalvando(true);
     try {
@@ -118,11 +158,12 @@ export function FormularioLancamento({
         tipo,
         status,
       });
-      avisos.sucesso('Lancamento registrado.');
+      avisos.sucesso(status === 'PAGO' ? 'Pagamento registrado.' : 'Cobrança registrada como pendente.');
       aoSalvar();
     } catch (e) {
-      setErro(e instanceof ApiError ? e.message : 'Nao foi possivel registrar o lancamento.');
+      setErro(e instanceof ApiError ? e.message : 'Não foi possível registrar a cobrança. Tente novamente.');
     } finally {
+      travaRef.current = false;
       setSalvando(false);
     }
   }
@@ -132,9 +173,9 @@ export function FormularioLancamento({
 
   return (
     <Modal
-      aberto={aberto}
-      titulo="Novo lancamento"
-      descricao="Cada sessao concluida gera um unico lancamento."
+      aberto
+      titulo="Registrar cobrança"
+      descricao="Cada sessão concluída tem uma única cobrança."
       aoFechar={aoFechar}
       rodape={
         <>
@@ -145,32 +186,43 @@ export function FormularioLancamento({
             type="submit"
             form="form-lancamento"
             className="btn btn-primary"
-            disabled={salvando || semSessoes}
+            disabled={salvando || semSessoes || carregando}
           >
-            {salvando ? 'Salvando...' : 'Registrar'}
+            {salvando ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                Salvando…
+              </>
+            ) : (
+              'Registrar'
+            )}
           </button>
         </>
       }
     >
-      {semSessoes ? (
+      {carregando ? (
+        <EsqueletoFormulario campos={3} />
+      ) : semSessoes ? (
         <p className="state-text">
-          Todas as sessoes concluidas ja tem lancamento. Conclua uma sessao na agenda para registrar
-          uma nova cobranca.
+          Todas as sessões concluídas já foram cobradas. Conclua uma sessão na agenda para registrar uma
+          nova cobrança.
         </p>
       ) : (
         <form id="form-lancamento" className="stack" onSubmit={aoEnviar} noValidate>
           <CampoSelecao
-            rotulo="Sessao"
+            rotulo="Sessão"
             obrigatorio
+            erro={erroSessao}
             value={agendamentoId}
-            onChange={(e) => setAgendamentoId(e.target.value)}
-            disabled={carregando}
+            onChange={(e) => {
+              setAgendamentoId(e.target.value);
+              setErroSessao(undefined);
+            }}
           >
-            <option value="">{carregando ? 'Carregando sessoes...' : 'Selecione a sessao'}</option>
+            <option value="">Selecione a sessão</option>
             {disponiveis.map((sessao) => (
               <option key={sessao.id} value={sessao.id}>
-                {sessao.nomeCliente} — {formatarData(sessao.data)} {formatarHora(sessao.hora)} (
-                {sessao.tipoTerapia})
+                {sessao.nomeCliente} — {formatarData(sessao.data)}, {formatarHora(sessao.hora)} ({sessao.tipoTerapia})
               </option>
             ))}
           </CampoSelecao>
@@ -179,11 +231,23 @@ export function FormularioLancamento({
             <CampoTexto
               rotulo="Valor (R$)"
               obrigatorio
+              erro={erroValor}
+              dica={
+                valorSugerido != null && !valorTocado
+                  ? pacoteDoCliente
+                    ? 'Valor da sessão no pacote.'
+                    : 'Mesmo valor da última cobrança deste cliente.'
+                  : undefined
+              }
               type="text"
               inputMode="decimal"
               value={valor}
-              onChange={(e) => setValor(e.target.value)}
-              placeholder="200,00"
+              onChange={(e) => {
+                setValor(e.target.value);
+                setValorTocado(true);
+                setErroValor(undefined);
+              }}
+              placeholder="180,00"
               required
             />
             <CampoSelecao
@@ -192,7 +256,7 @@ export function FormularioLancamento({
               onChange={(e) => setFormaPagamento(e.target.value as FormaPagamento)}
             >
               <option value="PIX">Pix</option>
-              <option value="CARTAO">Cartao</option>
+              <option value="CARTAO">Cartão</option>
               <option value="DINHEIRO">Dinheiro</option>
             </CampoSelecao>
           </div>
@@ -201,27 +265,26 @@ export function FormularioLancamento({
             rotulo="Tipo"
             valor={tipo}
             opcoes={[
-              { valor: 'AVULSO', rotulo: 'Avulso' },
-              { valor: 'PACOTE', rotulo: 'Pacote' },
+              { valor: 'AVULSO', rotulo: 'Sessão avulsa' },
+              { valor: 'PACOTE', rotulo: 'Do pacote' },
             ]}
             aoMudar={(valor) => setTipo(valor ?? 'AVULSO')}
+            dica={
+              tipo === 'PACOTE'
+                ? pacoteDoCliente
+                  ? `Consome 1 sessão do pacote (${pacoteDoCliente.sessoesRealizadas} de ${pacoteDoCliente.totalSessoes} usadas).`
+                  : 'Este cliente não tem pacote ativo.'
+                : undefined
+            }
             obrigatorio
           />
 
-          {tipo === 'PACOTE' && (
-            <p className="field-hint">
-              {pacoteDoCliente
-                ? `Consome 1 sessao do pacote (${pacoteDoCliente.sessoesRealizadas}/${pacoteDoCliente.totalSessoes} usadas).`
-                : 'Este cliente nao tem pacote ativo.'}
-            </p>
-          )}
-
           <CampoEscolha<StatusLancamento>
-            rotulo="Situacao"
+            rotulo="Situação"
             valor={status}
             opcoes={[
-              { valor: 'PAGO', rotulo: 'Pago' },
-              { valor: 'PENDENTE', rotulo: 'Pendente' },
+              { valor: 'PAGO', rotulo: 'Já pago' },
+              { valor: 'PENDENTE', rotulo: 'A receber' },
             ]}
             aoMudar={(valor) => setStatus(valor ?? 'PAGO')}
             obrigatorio

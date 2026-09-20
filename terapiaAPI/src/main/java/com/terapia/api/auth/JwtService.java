@@ -111,7 +111,7 @@ public class JwtService {
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
             // SHA-256 e garantido por todas as JVMs conformes com Java SE.
-            throw new IllegalStateException("SHA-256 nao disponivel", e);
+            throw new IllegalStateException("SHA-256 não disponível", e);
         }
     }
 

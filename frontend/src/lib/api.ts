@@ -146,8 +146,8 @@ async function extrairErro(resposta: Response): Promise<ApiError> {
       resposta.status,
       'ERRO',
       resposta.status >= 500
-        ? 'O servidor nao respondeu como esperado. Tente novamente em instantes.'
-        : 'Nao foi possivel completar a operacao.',
+        ? 'O servidor não respondeu como esperado. Tente novamente em instantes.'
+        : 'Não foi possível completar a operação.',
     );
   }
 }
@@ -179,7 +179,7 @@ async function enviar<T>(caminho: string, opcoes: Opcoes = {}, jaRenovou = false
     throw new ApiError(
       0,
       'SEM_CONEXAO',
-      'Nao foi possivel falar com o servidor. Verifique sua conexao e tente novamente.',
+      'Não foi possível falar com o servidor. Verifique sua conexão e tente novamente.',
     );
   }
 
@@ -191,7 +191,7 @@ async function enviar<T>(caminho: string, opcoes: Opcoes = {}, jaRenovou = false
     }
     limparSessao();
     aoExpirarSessao();
-    throw new ApiError(401, 'SESSAO_EXPIRADA', 'Sua sessao expirou. Entre novamente.');
+    throw new ApiError(401, 'SESSAO_EXPIRADA', 'Sua sessão expirou. Entre novamente.');
   }
 
   if (!resposta.ok) {

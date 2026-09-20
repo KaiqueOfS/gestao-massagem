@@ -1,0 +1,40 @@
+# Normalizacao de fim de linha.
+#
+# Sem este arquivo, o resultado depende do core.autocrlf de cada maquina: o
+# repositorio podia receber CRLF de um clone e LF de outro, e um mesmo arquivo
+# apareceria inteiro no diff so por causa disso.
+#
+# A regra e simples: o repositorio guarda tudo em LF; cada checkout recebe o
+# fim de linha nativo do sistema. Nada de conteudo muda — so o byte de quebra
+# de linha, e so no que o Git ja reconhece como texto.
+
+* text=auto
+
+# Scripts que precisam de LF mesmo no Windows: o shell nao aceita o \r.
+*.sh        text eol=lf
+mvnw        text eol=lf
+gradlew     text eol=lf
+
+# Scripts que precisam de CRLF: o interpretador de lote do Windows exige.
+*.bat       text eol=crlf
+*.cmd       text eol=crlf
+
+# Binarios: nunca converter, nunca tentar diff de texto.
+*.png       binary
+*.jpg       binary
+*.jpeg      binary
+*.gif       binary
+*.ico       binary
+*.webp      binary
+*.svg       text
+*.pdf       binary
+*.woff      binary
+*.woff2     binary
+*.ttf       binary
+*.eot       binary
+*.jar       binary
+*.zip       binary
+*.gz        binary
+
+# Lockfile: gerado por ferramenta. Marcar reduz ruido em revisao e em merge.
+package-lock.json   text -diff linguist-generated

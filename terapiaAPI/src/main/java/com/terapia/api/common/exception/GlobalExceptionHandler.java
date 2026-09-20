@@ -62,7 +62,7 @@ public class GlobalExceptionHandler {
         log.debug("Violacao de integridade do banco: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ErrorResponse.of(409, "REGRA_DE_NEGOCIO_VIOLADA",
-                        "Nao foi possivel completar a operacao: ela conflita com um dado ja existente."));
+                        "Não foi possível completar a operação: ela conflita com um dado já existente."));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -71,22 +71,22 @@ public class GlobalExceptionHandler {
                 .map(FieldError::getDefaultMessage)
                 .toList();
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(ErrorResponse.of(400, "DADOS_INVALIDOS", "Um ou mais campos sao invalidos.", detalhes));
+                .body(ErrorResponse.of(400, "DADOS_INVALIDOS", "Um ou mais campos são inválidos.", detalhes));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleCorpoInvalido(HttpMessageNotReadableException ex) {
-        log.debug("Corpo de requisicao invalido: {}", ex.getMessage());
+        log.debug("Corpo de requisição inválido: {}", ex.getMessage());
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of(400, "CORPO_INVALIDO",
-                        "Corpo da requisicao invalido ou mal formatado (verifique datas e tipos de campo)."));
+                        "Corpo da requisição inválido ou mal formatado (verifique datas e tipos de campo)."));
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleParametroAusente(MissingServletRequestParameterException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of(400, "PARAMETRO_OBRIGATORIO_AUSENTE",
-                        "Parametro obrigatorio ausente: " + ex.getParameterName() + "."));
+                        "Parâmetro obrigatório ausente: " + ex.getParameterName() + "."));
     }
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
@@ -100,7 +100,7 @@ public class GlobalExceptionHandler {
                 };
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of(400, "PARAMETRO_INVALIDO",
-                        "Parametro '" + ex.getName() + "' invalido (esperado " + descricao + ")."));
+                        "Parâmetro '" + ex.getName() + "' inválido (esperado " + descricao + ")."));
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
@@ -114,7 +114,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleMetodoNaoSuportado(HttpRequestMethodNotSupportedException ex) {
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
                 .body(ErrorResponse.of(405, "METODO_NAO_SUPORTADO",
-                        "Metodo " + ex.getMethod() + " nao e suportado nesta rota."));
+                        "Método " + ex.getMethod() + " não é suportado nesta rota."));
     }
 
     /**
@@ -129,7 +129,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGenerico(Exception ex) {
-        log.error("Erro inesperado nao mapeado", ex);
+        log.error("Erro inesperado não mapeado", ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(ErrorResponse.of(500, "ERRO_INTERNO", "Ocorreu um erro inesperado. Tente novamente."));
     }

@@ -41,7 +41,7 @@ public class ProntuarioService {
         return prontuarioRepository.findByAgendamentoId(agendamentoId)
                 .map(ProntuarioResponse::from)
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
-                        "Nenhum prontuario registrado para esta sessao."));
+                        "Nenhum prontuário registrado para esta sessão."));
     }
 
     @Transactional(readOnly = true)
@@ -60,10 +60,10 @@ public class ProntuarioService {
 
         if (agendamento.getStatus() != StatusAgendamento.CONCLUIDO) {
             throw new OperacaoInvalidaException(
-                    "O prontuario so pode ser registrado depois que a sessao for concluida.");
+                    "O prontuário só pode ser registrado depois que a sessão for concluída.");
         }
         if (prontuarioRepository.existsByAgendamentoId(agendamento.getId())) {
-            throw new RegraDeNegocioException("Esta sessao ja possui um prontuario registrado.");
+            throw new RegraDeNegocioException("Esta sessão já possui um prontuário registrado.");
         }
 
         Prontuario prontuario = new Prontuario(agendamento);
@@ -81,7 +81,7 @@ public class ProntuarioService {
     @Transactional
     public void excluir(UUID id) {
         Prontuario prontuario = prontuarioRepository.findById(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Prontuario nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Prontuário não encontrado."));
         prontuarioRepository.delete(prontuario);
     }
 
@@ -89,7 +89,7 @@ public class ProntuarioService {
 
     private Prontuario buscarEntidade(UUID id) {
         return prontuarioRepository.findByIdCompleto(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Prontuario nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Prontuário não encontrado."));
     }
 
     private void aplicar(Prontuario prontuario, SalvarProntuarioRequest d, Agendamento agendamento) {

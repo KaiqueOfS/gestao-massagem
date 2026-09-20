@@ -1,47 +1,88 @@
-import { useCallback, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Carregando, Erro } from '../components/Estados';
+import { IconeVoltar } from '../components/Icones';
+import { MenuAcoes } from '../components/MenuAcoes';
 import { ConfirmarAcao } from '../components/Modal';
 import { useAvisos } from '../components/Toast';
 import { ApiError, api } from '../lib/api';
-import { formatarTelefone, idade, iniciais } from '../lib/format';
-import type { Cliente, ResultadoExclusao } from '../lib/types';
+import { dataRelativa, formatarHora, formatarTelefone, hojeIso, idade, iniciais } from '../lib/format';
+import type { Agendamento, Cliente, ResultadoExclusao } from '../lib/types';
 import { useRecurso } from '../lib/useRecurso';
 import { AbaHistorico } from './partes/AbaHistorico';
 import { AbaPlano } from './partes/AbaPlano';
 import { AbaProntuario } from './partes/AbaProntuario';
 import { EtiquetaSituacao } from './partes/EtiquetaStatus';
+import { FormularioAgendamento } from './partes/FormularioAgendamento';
 import { FormularioCliente } from './partes/FormularioCliente';
 
 type Aba = 'prontuario' | 'plano' | 'historico';
 
 const ABAS: { id: Aba; rotulo: string }[] = [
-  { id: 'prontuario', rotulo: 'Prontuario' },
-  { id: 'plano', rotulo: 'Plano terapeutico' },
-  { id: 'historico', rotulo: 'Historico' },
+  { id: 'prontuario', rotulo: 'Prontuário' },
+  { id: 'plano', rotulo: 'Plano terapêutico' },
+  { id: 'historico', rotulo: 'Histórico' },
 ];
 
 /**
- * Ficha do cliente: identificacao no topo, conteudo clinico nas abas.
+ * Ficha do cliente: quem e, como esta e o que vem — no topo; o conteudo
+ * clinico nas abas.
  *
- * As abas sao as da proposta. Cada uma carrega o proprio conteudo apenas
- * quando aberta — abrir a ficha nao dispara tres requisicoes de uma vez.
+ * A aba fica na URL (?aba=plano): voltar do navegador, recarregar ou abrir
+ * um link cai na mesma aba em que a terapeuta estava.
  */
 export function ClienteDetalhePage() {
   const { id = '' } = useParams();
   const navegar = useNavigate();
   const avisos = useAvisos();
+  const [parametros, setParametros] = useSearchParams();
 
-  const [aba, setAba] = useState<Aba>('prontuario');
+  const abaNaUrl = parametros.get('aba');
+  const aba: Aba = ABAS.some((a) => a.id === abaNaUrl) ? (abaNaUrl as Aba) : 'prontuario';
+  const abasRef = useRef<(HTMLButtonElement | null)[]>([]);
+
   const [editando, setEditando] = useState(false);
+  const [agendando, setAgendando] = useState(false);
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
   const [processando, setProcessando] = useState(false);
 
-  const buscar = useCallback(
-    (sinal: AbortSignal) => api.get<Cliente>(`/api/clientes/${id}`, sinal),
+  const buscar = useCallback((sinal: AbortSignal) => api.get<Cliente>(`/api/clientes/${id}`, sinal), [id]);
+  const { dados: cliente, carregando, erro, recarregar, definir } = useRecurso(buscar, [id]);
+
+  const buscarProxima = useCallback(
+    (sinal: AbortSignal) => api.get<Agendamento[]>(`/api/agendamentos?clienteId=${id}&status=AGENDADO`, sinal),
     [id],
   );
-  const { dados: cliente, carregando, erro, recarregar, definir } = useRecurso(buscar, [id]);
+  const agendadas = useRecurso(buscarProxima, [id]);
+  const proxima = [...(agendadas.dados ?? [])].sort((a, b) =>
+    `${a.data}${a.hora}`.localeCompare(`${b.data}${b.hora}`),
+  )[0];
+
+  function irParaAba(nova: Aba, focar = false) {
+    const proximos = new URLSearchParams(parametros);
+    if (nova === 'prontuario') proximos.delete('aba');
+    else proximos.set('aba', nova);
+    setParametros(proximos, { replace: true });
+    if (focar) abasRef.current[ABAS.findIndex((a) => a.id === nova)]?.focus();
+  }
+
+  /** Teclado padrao de abas: setas trocam, Home/End vao aos extremos. */
+  function aoTeclarNasAbas(evento: KeyboardEvent<HTMLDivElement>) {
+    const atual = ABAS.findIndex((a) => a.id === aba);
+    const destino =
+      evento.key === 'ArrowRight'
+        ? (atual + 1) % ABAS.length
+        : evento.key === 'ArrowLeft'
+          ? (atual - 1 + ABAS.length) % ABAS.length
+          : evento.key === 'Home'
+            ? 0
+            : evento.key === 'End'
+              ? ABAS.length - 1
+              : null;
+    if (destino === null) return;
+    evento.preventDefault();
+    irParaAba(ABAS[destino].id, true);
+  }
 
   async function alternarSituacao() {
     if (!cliente) return;
@@ -50,9 +91,11 @@ export function ClienteDetalhePage() {
         ativo: !cliente.ativo,
       });
       definir(atualizado);
-      avisos.sucesso(atualizado.ativo ? 'Cliente reativado.' : 'Cliente inativado.');
+      avisos.sucesso(
+        atualizado.ativo ? 'Cliente reativado.' : 'Cliente inativado. O histórico continua disponível.',
+      );
     } catch (e) {
-      avisos.erro(e instanceof ApiError ? e.message : 'Nao foi possivel alterar a situacao.');
+      avisos.erro(e instanceof ApiError ? e.message : 'Não foi possível alterar a situação.');
     }
   }
 
@@ -71,7 +114,7 @@ export function ClienteDetalhePage() {
         recarregar();
       }
     } catch (e) {
-      avisos.erro(e instanceof ApiError ? e.message : 'Nao foi possivel excluir o cliente.');
+      avisos.erro(e instanceof ApiError ? e.message : 'Não foi possível excluir o cliente.');
     } finally {
       setProcessando(false);
     }
@@ -97,26 +140,28 @@ export function ClienteDetalhePage() {
   }
 
   const anos = idade(cliente.dataNascimento);
+  const temSaude = Boolean(
+    cliente.queixaPrincipal || cliente.condicoesSaude || cliente.medicamentos || cliente.observacoes,
+  );
 
   return (
     <div className="page">
       <nav aria-label="Trilha">
-        <Link to="/clientes" className="text-sm">
-          ← Clientes
+        <Link to="/clientes" className="trilha">
+          <IconeVoltar />
+          Clientes
         </Link>
       </nav>
 
-      <header className="card card-pad">
-        <div className="row-between">
-          <div className="row" style={{ flexWrap: 'nowrap', minWidth: 0 }}>
+      <header className="card card-pad ficha">
+        <div className="ficha-topo">
+          <div className="ficha-identidade">
             <span className="avatar avatar-lg" aria-hidden="true">
               {iniciais(cliente.nome)}
             </span>
             <div style={{ minWidth: 0 }}>
               <div className="row" style={{ gap: 'var(--space-3)' }}>
-                <h1 className="card-title" style={{ fontSize: 'var(--text-xl)' }}>
-                  {cliente.nome}
-                </h1>
+                <h1 className="ficha-nome">{cliente.nome}</h1>
                 <EtiquetaSituacao ativo={cliente.ativo} />
               </div>
               <p className="text-sm muted" style={{ marginTop: 'var(--space-1)' }}>
@@ -128,55 +173,63 @@ export function ClienteDetalhePage() {
                   .filter(Boolean)
                   .join(' · ')}
               </p>
+              <p className="ficha-proxima">
+                {proxima
+                  ? `Próxima sessão: ${dataRelativa(proxima.data)}, ${formatarHora(proxima.hora)} · ${proxima.tipoTerapia}`
+                  : agendadas.dados
+                    ? 'Nenhuma sessão marcada'
+                    : null}
+              </p>
             </div>
           </div>
 
-          <div className="row" style={{ gap: 'var(--space-2)' }}>
+          <div className="ficha-acoes">
+            {cliente.ativo && (
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => setAgendando(true)}>
+                Agendar sessão
+              </button>
+            )}
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setEditando(true)}>
               Editar
             </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => void alternarSituacao()}
-            >
-              {cliente.ativo ? 'Inativar' : 'Reativar'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-danger btn-sm"
-              onClick={() => setConfirmandoExclusao(true)}
-            >
-              Excluir
-            </button>
+            <MenuAcoes
+              rotulo="Mais ações do cliente"
+              acoes={[
+                {
+                  rotulo: cliente.ativo ? 'Inativar cliente' : 'Reativar cliente',
+                  aoEscolher: () => void alternarSituacao(),
+                },
+                { rotulo: 'Excluir cliente', aoEscolher: () => setConfirmandoExclusao(true), destrutiva: true },
+              ]}
+            />
           </div>
         </div>
 
-        {(cliente.queixaPrincipal || cliente.condicoesSaude || cliente.medicamentos) && (
-          <dl className="form-grid" style={{ marginTop: 'var(--space-6)' }}>
-            {cliente.queixaPrincipal && (
-              <Detalhe rotulo="Queixa principal" valor={cliente.queixaPrincipal} />
-            )}
-            {cliente.condicoesSaude && (
-              <Detalhe rotulo="Condicoes de saude" valor={cliente.condicoesSaude} />
-            )}
+        {temSaude && (
+          <dl className="ficha-saude">
+            {cliente.queixaPrincipal && <Detalhe rotulo="Queixa principal" valor={cliente.queixaPrincipal} />}
+            {cliente.condicoesSaude && <Detalhe rotulo="Condições de saúde" valor={cliente.condicoesSaude} />}
             {cliente.medicamentos && <Detalhe rotulo="Medicamentos" valor={cliente.medicamentos} />}
-            {cliente.observacoes && <Detalhe rotulo="Observacoes" valor={cliente.observacoes} />}
+            {cliente.observacoes && <Detalhe rotulo="Observações" valor={cliente.observacoes} />}
           </dl>
         )}
       </header>
 
-      <div className="tabs" role="tablist" aria-label="Secoes do cliente">
-        {ABAS.map(({ id: idAba, rotulo }) => (
+      <div className="tabs" role="tablist" aria-label="Seções do cliente" onKeyDown={aoTeclarNasAbas}>
+        {ABAS.map(({ id: idAba, rotulo }, indice) => (
           <button
             key={idAba}
+            ref={(el) => {
+              abasRef.current[indice] = el;
+            }}
             type="button"
             role="tab"
             id={`aba-${idAba}`}
             aria-selected={aba === idAba}
             aria-controls={`painel-${idAba}`}
+            tabIndex={aba === idAba ? 0 : -1}
             className="tab"
-            onClick={() => setAba(idAba)}
+            onClick={() => irParaAba(idAba)}
           >
             {rotulo}
           </button>
@@ -199,12 +252,24 @@ export function ClienteDetalhePage() {
         }}
       />
 
+      <FormularioAgendamento
+        aberto={agendando}
+        agendamento={null}
+        clienteInicial={cliente.id}
+        dataPadrao={hojeIso()}
+        aoFechar={() => setAgendando(false)}
+        aoSalvar={() => {
+          setAgendando(false);
+          agendadas.recarregar();
+        }}
+      />
+
       <ConfirmarAcao
         aberto={confirmandoExclusao}
         titulo="Excluir cliente"
         mensagem={
-          `Excluir ${cliente.nome}? Se houver sessoes registradas, o cadastro sera inativado em vez ` +
-          'de excluido, para preservar prontuarios e lancamentos.'
+          `Excluir ${cliente.nome}? Se houver sessões registradas, o cadastro será inativado em vez ` +
+          'de excluído, para preservar prontuários e cobranças.'
         }
         rotuloConfirmar="Excluir"
         processando={processando}
@@ -219,9 +284,7 @@ function Detalhe({ rotulo, valor }: { rotulo: string; valor: string }) {
   return (
     <div>
       <dt className="field-label">{rotulo}</dt>
-      <dd className="text-sm" style={{ marginTop: 'var(--space-2)', lineHeight: 1.7 }}>
-        {valor}
-      </dd>
+      <dd className="ficha-valor">{valor}</dd>
     </div>
   );
 }

@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
 
-    private static final String MSG_CREDENCIAIS_INVALIDAS = "Email ou senha invalidos.";
+    private static final String MSG_CREDENCIAIS_INVALIDAS = "E-mail ou senha inválidos.";
 
     private final UsuarioRepository usuarioRepository;
     private final RefreshTokenRepository refreshTokenRepository;
@@ -74,7 +74,7 @@ public class AuthService {
         String hash = jwtService.hashRefreshToken(request.refreshToken());
 
         RefreshToken rt = refreshTokenRepository.findByTokenHash(hash)
-                .orElseThrow(() -> new CredenciaisInvalidasException("Refresh token invalido."));
+                .orElseThrow(() -> new CredenciaisInvalidasException("Refresh token inválido."));
 
         if (!rt.isValido()) {
             throw new CredenciaisInvalidasException("Refresh token expirado ou revogado.");

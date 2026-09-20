@@ -17,5 +17,7 @@ public record DashboardResponse(
         long sessoesConcluidasNaSemana,
         long sessoesAgendadasNaSemana,
         /** Sessoes concluidas que ainda nao tem prontuario registrado. */
-        long prontuariosPendentes
+        long prontuariosPendentes,
+        /** As primeiras dessas sessoes, para o dashboard levar direto ao registro. */
+        List<AgendamentoResponse> sessoesSemProntuario
 ) {}

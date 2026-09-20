@@ -7,8 +7,8 @@ import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 
 public record AtualizarLancamentoRequest(
-        @NotNull(message = "Valor e obrigatorio.")
-        @DecimalMin(value = "0.00", message = "Valor nao pode ser negativo.")
-        @Digits(integer = 8, fraction = 2, message = "Valor invalido.") BigDecimal valor,
-        @NotNull(message = "Forma de pagamento e obrigatoria.") FormaPagamento formaPagamento
+        @NotNull(message = "Valor é obrigatório.")
+        @DecimalMin(value = "0.00", message = "Valor não pode ser negativo.")
+        @Digits(integer = 8, fraction = 2, message = "Valor inválido.") BigDecimal valor,
+        @NotNull(message = "Forma de pagamento é obrigatória.") FormaPagamento formaPagamento
 ) {}

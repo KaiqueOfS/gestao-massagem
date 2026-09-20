@@ -48,9 +48,9 @@ export function AbaHistorico({ cliente }: { cliente: Cliente }) {
     <section className="card">
       <div className="card-header">
         <div>
-          <h2 className="card-title">Historico de sessoes</h2>
+          <h2 className="card-title">Histórico de sessões</h2>
           <p className="text-sm muted">
-            {concluidas} {concluidas === 1 ? 'sessao realizada' : 'sessoes realizadas'}
+            {concluidas} {concluidas === 1 ? 'sessão realizada' : 'sessões realizadas'}
           </p>
         </div>
       </div>
@@ -69,7 +69,7 @@ export function AbaHistorico({ cliente }: { cliente: Cliente }) {
           ordenadas.length === 0 ? (
             <Vazio
               titulo="Nenhum atendimento ainda"
-              texto="As sessoes marcadas na agenda aparecem aqui, com o registro clinico de cada uma."
+              texto="As sessões marcadas na agenda aparecem aqui, com o registro clínico de cada uma."
             />
           ) : (
             <div className="list">
@@ -125,7 +125,7 @@ export function AbaHistorico({ cliente }: { cliente: Cliente }) {
                       )}
                       {sessao.status === 'CONCLUIDO' && !prontuario && (
                         <p className="text-sm muted" style={{ marginTop: 'var(--space-2)' }}>
-                          Sem prontuario registrado.
+                          Sem prontuário registrado.
                         </p>
                       )}
                     </div>

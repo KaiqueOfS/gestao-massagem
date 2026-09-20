@@ -35,7 +35,7 @@ public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
 
         ErrorResponse body = ErrorResponse.of(401, "NAO_AUTENTICADO",
-                "Autenticacao necessaria para acessar este recurso.");
+                "Autenticação necessária para acessar este recurso.");
 
         response.getWriter().write(objectMapper.writeValueAsString(body));
     }

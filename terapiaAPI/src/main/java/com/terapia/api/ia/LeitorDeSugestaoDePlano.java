@@ -52,7 +52,7 @@ public class LeitorDeSugestaoDePlano {
 
         if (vazia(resposta)) {
             throw new IaIndisponivelException(
-                    "A IA respondeu, mas sem conteudo aproveitavel. Tente novamente ou "
+                    "A IA respondeu, mas sem conteúdo aproveitável. Tente novamente ou "
                     + "preencha o plano manualmente.");
         }
         return resposta;

@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CampoSelecao, CampoTexto } from '../../components/Campo';
 import { Modal } from '../../components/Modal';
 import { useAvisos } from '../../components/Toast';
 import { ApiError, api } from '../../lib/api';
-import { formatarMoeda } from '../../lib/format';
+import { formatarMoeda, lerValorEmReais } from '../../lib/format';
 import type { ClienteResumo, Pacote } from '../../lib/types';
 import { useRecurso } from '../../lib/useRecurso';
 
@@ -30,6 +30,8 @@ export function FormularioPacote({
   const [descricao, setDescricao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
+  // Trava imediata contra envio duplo: o estado so muda no proximo render.
+  const travaRef = useRef(false);
 
   const buscarClientes = useCallback(
     (sinal: AbortSignal) => api.get<ClienteResumo[]>('/api/clientes?ativo=true', sinal),
@@ -58,7 +60,7 @@ export function FormularioPacote({
   }, [aberto]);
 
   const total = Number(totalSessoes);
-  const valor = Number(valorTotal.replace(',', '.'));
+  const valor = lerValorEmReais(valorTotal);
   const valorPorSessao = total > 0 && Number.isFinite(valor) && valor > 0 ? valor / total : null;
 
   async function aoEnviar(evento: FormEvent) {
@@ -70,13 +72,17 @@ export function FormularioPacote({
       return;
     }
     if (!Number.isInteger(total) || total <= 0) {
-      setErro('Informe quantas sessoes o pacote tem.');
+      setErro('Informe quantas sessões o pacote tem (número inteiro, a partir de 1).');
       return;
     }
     if (!Number.isFinite(valor) || valor < 0) {
-      setErro('Informe um valor valido.');
+      setErro('Informe o valor total em reais, por exemplo 1800,00.');
       return;
     }
+
+    if (travaRef.current) return;
+
+    travaRef.current = true;
 
     setSalvando(true);
     try {
@@ -89,8 +95,9 @@ export function FormularioPacote({
       avisos.sucesso('Pacote criado.');
       aoSalvar();
     } catch (e) {
-      setErro(e instanceof ApiError ? e.message : 'Nao foi possivel criar o pacote.');
+      setErro(e instanceof ApiError ? e.message : 'Não foi possível criar o pacote. Tente novamente.');
     } finally {
+      travaRef.current = false;
       setSalvando(false);
     }
   }
@@ -115,14 +122,14 @@ export function FormularioPacote({
             className="btn btn-primary"
             disabled={salvando || semClientes}
           >
-            {salvando ? 'Salvando...' : 'Criar pacote'}
+            {salvando ? 'Salvando…' : 'Criar pacote'}
           </button>
         </>
       }
     >
       {semClientes ? (
         <p className="state-text">
-          Todos os clientes ativos ja tem um pacote em andamento. Encerre um pacote antes de criar
+          Todos os clientes ativos já têm um pacote em andamento. Encerre um pacote antes de criar
           outro para o mesmo cliente.
         </p>
       ) : (
@@ -134,7 +141,7 @@ export function FormularioPacote({
             onChange={(e) => setClienteId(e.target.value)}
             disabled={carregando}
           >
-            <option value="">{carregando ? 'Carregando...' : 'Selecione o cliente'}</option>
+            <option value="">{carregando ? 'Carregando…' : 'Selecione o cliente'}</option>
             {disponiveis.map((cliente) => (
               <option key={cliente.id} value={cliente.id}>
                 {cliente.nome}
@@ -144,7 +151,7 @@ export function FormularioPacote({
 
           <div className="form-grid">
             <CampoTexto
-              rotulo="Total de sessoes"
+              rotulo="Total de sessões"
               obrigatorio
               type="number"
               min={1}
@@ -161,16 +168,16 @@ export function FormularioPacote({
               value={valorTotal}
               onChange={(e) => setValorTotal(e.target.value)}
               placeholder="1800,00"
-              dica={valorPorSessao ? `${formatarMoeda(valorPorSessao)} por sessao` : undefined}
+              dica={valorPorSessao ? `${formatarMoeda(valorPorSessao)} por sessão` : undefined}
               required
             />
           </div>
 
           <CampoTexto
-            rotulo="Descricao"
+            rotulo="Descrição"
             value={descricao}
             onChange={(e) => setDescricao(e.target.value)}
-            placeholder="Liberacao Miofascial"
+            placeholder="Ex.: Liberação miofascial — 10 sessões"
             maxLength={255}
           />
 

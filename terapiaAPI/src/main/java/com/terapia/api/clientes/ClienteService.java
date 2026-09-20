@@ -44,7 +44,7 @@ public class ClienteService {
     @Transactional(readOnly = true)
     public Cliente buscarEntidade(UUID id) {
         return clienteRepository.findById(id)
-                .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente nao encontrado."));
+                .orElseThrow(() -> new RecursoNaoEncontradoException("Cliente não encontrado."));
     }
 
     @Transactional

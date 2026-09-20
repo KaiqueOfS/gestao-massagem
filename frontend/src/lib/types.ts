@@ -141,6 +141,8 @@ export interface Dashboard {
   sessoesConcluidasNaSemana: number;
   sessoesAgendadasNaSemana: number;
   prontuariosPendentes: number;
+  /** As mais antigas das sessoes concluidas sem prontuario (ate 5). */
+  sessoesSemProntuario: Agendamento[];
 }
 
 export interface StatusIa {

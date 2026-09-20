@@ -28,8 +28,8 @@ public record SugestaoPlanoResponse(
         String aviso
 ) {
     private static final String AVISO =
-            "Sugestao gerada por IA a partir das informacoes que voce enviou. "
-            + "Nao e diagnostico nem conduta definida: revise, edite e decida antes de aplicar.";
+            "Sugestão gerada por IA a partir das informações que você enviou. "
+            + "Não é diagnóstico nem conduta definida: revise, edite e decida antes de aplicar.";
 
     /**
      * A parte mais detalhada da sugestao.
