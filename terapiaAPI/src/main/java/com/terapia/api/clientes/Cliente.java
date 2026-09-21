@@ -6,6 +6,7 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -57,6 +58,15 @@ public class Cliente {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    /**
+     * Versao para controle otimista. Quem edita informa de qual versao partiu;
+     * se o registro ja avancou, a gravacao e recusada em vez de sobrescrever
+     * em silencio o que outra edicao gravou.
+     */
+    @Version
+    @Column(nullable = false)
+    private Long versao;
 
     protected Cliente() {}
 
@@ -114,4 +124,5 @@ public class Cliente {
     public TipoAtendimento getTipoAtendimento() { return tipoAtendimento; }
     public boolean isAtivo() { return ativo; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public Long getVersao() { return versao; }
 }

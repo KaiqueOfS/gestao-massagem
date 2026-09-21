@@ -208,9 +208,15 @@ async function enviar<T>(caminho: string, opcoes: Opcoes = {}, jaRenovou = false
 
 export const api = {
   get: <T>(caminho: string, sinal?: AbortSignal) => enviar<T>(caminho, { sinal }),
-  post: <T>(caminho: string, corpo?: unknown) => enviar<T>(caminho, { metodo: 'POST', corpo }),
-  put: <T>(caminho: string, corpo?: unknown) => enviar<T>(caminho, { metodo: 'PUT', corpo }),
-  patch: <T>(caminho: string, corpo?: unknown) => enviar<T>(caminho, { metodo: 'PATCH', corpo }),
+  // Os metodos de escrita tambem aceitam sinal: sem isso a sugestao da IA nao
+  // tinha como ser cancelada, e a terapeuta ficava presa no spinner ate o
+  // servidor desistir.
+  post: <T>(caminho: string, corpo?: unknown, sinal?: AbortSignal) =>
+    enviar<T>(caminho, { metodo: 'POST', corpo, sinal }),
+  put: <T>(caminho: string, corpo?: unknown, sinal?: AbortSignal) =>
+    enviar<T>(caminho, { metodo: 'PUT', corpo, sinal }),
+  patch: <T>(caminho: string, corpo?: unknown, sinal?: AbortSignal) =>
+    enviar<T>(caminho, { metodo: 'PATCH', corpo, sinal }),
   delete: <T>(caminho: string) => enviar<T>(caminho, { metodo: 'DELETE' }),
   postPublico: <T>(caminho: string, corpo?: unknown) =>
     enviar<T>(caminho, { metodo: 'POST', corpo, publica: true }),

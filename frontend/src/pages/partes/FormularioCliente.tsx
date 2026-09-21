@@ -104,7 +104,10 @@ export function FormularioCliente({
 
     try {
       const salvo = editando
-        ? await api.put<Cliente>(`/api/clientes/${cliente.id}`, corpo)
+        // A versao lida ao abrir a ficha volta no PUT: e o que permite ao
+        // servidor recusar uma gravacao feita sobre dado ja desatualizado,
+        // em vez de apagar em silencio o que outra tela salvou.
+        ? await api.put<Cliente>(`/api/clientes/${cliente.id}`, { ...corpo, versao: cliente.versao })
         : await api.post<Cliente>('/api/clientes', corpo);
       avisos.sucesso(editando ? 'Cadastro atualizado.' : 'Cliente cadastrado.');
       aoSalvar(salvo);

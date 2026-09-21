@@ -57,10 +57,9 @@ class SessaoIntegrationTest extends IntegrationTestBase {
         mockMvc.perform(get("/api/clientes").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk());
 
+        // O logout identifica a sessao pelo access token, nao pelo corpo.
         mockMvc.perform(post("/api/auth/logout")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                Map.of("refreshToken", sessao.get("refreshToken")))))
+                        .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNoContent());
 
         // O access token nao pode sobreviver ao logout — nem por um minuto.
@@ -74,9 +73,7 @@ class SessaoIntegrationTest extends IntegrationTestBase {
         String accessToken = sessao.get("accessToken");
 
         mockMvc.perform(post("/api/auth/logout")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                Map.of("refreshToken", sessao.get("refreshToken")))));
+                        .header("Authorization", "Bearer " + accessToken));
 
         mockMvc.perform(get("/api/clientes/" + java.util.UUID.randomUUID() + "/prontuarios")
                         .header("Authorization", "Bearer " + accessToken))
@@ -90,9 +87,7 @@ class SessaoIntegrationTest extends IntegrationTestBase {
         Map<String, String> primeira = login();
 
         mockMvc.perform(post("/api/auth/logout")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                Map.of("refreshToken", primeira.get("refreshToken")))));
+                        .header("Authorization", "Bearer " + primeira.get("accessToken")));
 
         // A marca de invalidacao nao pode barrar a sessao nova.
         Map<String, String> segunda = login();

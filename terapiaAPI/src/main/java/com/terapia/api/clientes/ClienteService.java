@@ -6,6 +6,7 @@ import com.terapia.api.clientes.dto.CadastrarClienteRequest;
 import com.terapia.api.clientes.dto.ClienteResponse;
 import com.terapia.api.clientes.dto.ClienteResumoResponse;
 import com.terapia.api.common.exception.RecursoNaoEncontradoException;
+import com.terapia.api.common.exception.RegraDeNegocioException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -60,11 +61,29 @@ public class ClienteService {
     @Transactional
     public ClienteResponse atualizar(UUID id, AtualizarClienteRequest req) {
         Cliente cliente = buscarEntidade(id);
+
+        // Checagem explicita antes de escrever: se a ficha avancou desde que
+        // esta edicao comecou, recusa. O @Version da entidade ainda cobre o
+        // caso raro de duas gravacoes passarem por aqui ao mesmo tempo — a
+        // segunda falha no UPDATE e vira 409 pelo GlobalExceptionHandler.
+        if (!req.versao().equals(cliente.getVersao())) {
+            throw new RegraDeNegocioException(
+                    "Este cadastro foi alterado por outra tela depois que você abriu esta edição. "
+                    + "Recarregue a ficha para ver a versão atual e refaça a alteração — "
+                    + "nada do que você digitou foi gravado por cima.");
+        }
+
         cliente.atualizar(
                 normalizar(req.nome()), req.dataNascimento(), normalizar(req.telefone()),
                 normalizar(req.email()), req.sexo(), normalizar(req.profissao()),
                 req.queixaPrincipal(), req.condicoesSaude(), req.medicamentos(),
                 req.observacoes(), req.tipoAtendimento());
+
+        // Flush antes de montar a resposta: o @Version so incrementa quando o
+        // UPDATE vai ao banco. Sem isto a API devolveria a versao ANTIGA, e a
+        // proxima gravacao da mesma tela levaria um 409 sem ninguem ter
+        // editado nada em paralelo.
+        clienteRepository.saveAndFlush(cliente);
         return ClienteResponse.from(cliente);
     }
 

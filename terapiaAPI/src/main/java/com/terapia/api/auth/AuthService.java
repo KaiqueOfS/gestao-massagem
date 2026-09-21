@@ -74,20 +74,37 @@ public class AuthService {
         String hash = jwtService.hashRefreshToken(request.refreshToken());
 
         RefreshToken rt = refreshTokenRepository.findByTokenHash(hash)
-                .orElseThrow(() -> new CredenciaisInvalidasException("Refresh token inválido."));
+                .orElseThrow(AuthService::sessaoNaoRenovavel);
 
-        if (!rt.isValido()) {
-            throw new CredenciaisInvalidasException("Refresh token expirado ou revogado.");
+        // Rotacao atomica. Ler, conferir isValido() e so entao revogar deixava
+        // uma janela entre a leitura e a escrita: duas renovacoes simultaneas
+        // com o MESMO token liam "valido" as duas, e o sistema emitia duas
+        // sessoes independentes a partir de um unico token. O UPDATE
+        // condicional resolve no banco — quem consome de fato e quem muda a
+        // linha, e o banco so deixa isso acontecer uma vez.
+        int consumidos = refreshTokenRepository.consumir(hash, LocalDateTime.now());
+        if (consumidos == 0) {
+            // Perdeu a corrida, ou o token ja tinha sido usado/revogado/expirado.
+            throw sessaoNaoRenovavel();
         }
-
-        // Rotacao: revoga o token atual antes de emitir o novo.
-        rt.revogar();
-        refreshTokenRepository.save(rt);
 
         String novoAccessToken = jwtService.gerarAccessToken(rt.getUsuario().getEmail());
         String novoRefreshTokenBruto = criarRefreshToken(rt.getUsuario());
 
         return new RefreshResponse(novoAccessToken, novoRefreshTokenBruto);
+    }
+
+    /**
+     * Resposta unica para toda recusa de renovacao: token que nunca existiu,
+     * token ja consumido, revogado ou expirado, e o perdedor de uma corrida.
+     *
+     * Distinguir esses casos daria a quem testa um token um jeito de saber se
+     * ele existiu algum dia — e, portanto, um oraculo para sondar tokens.
+     * Externamente todos sao o mesmo 401 com o mesmo texto.
+     */
+    private static CredenciaisInvalidasException sessaoNaoRenovavel() {
+        return new CredenciaisInvalidasException(
+                "Não foi possível renovar a sessão. Entre novamente.");
     }
 
     /**
@@ -97,14 +114,17 @@ public class AuthService {
      * a terapeuta sair.
      */
     @Transactional
-    public void logout(String refreshTokenBruto) {
-        String hash = jwtService.hashRefreshToken(refreshTokenBruto);
-        refreshTokenRepository.findByTokenHash(hash).ifPresent(rt -> {
-            Usuario usuario = rt.getUsuario();
-            refreshTokenRepository.revogarTodosDoUsuario(usuario.getId());
-            usuario.invalidarTokensAnteriores();
-            usuarioRepository.save(usuario);
-        });
+    public void logout(String emailAutenticado) {
+        // A identidade vem do access token ja validado pelo filtro, nao do
+        // corpo da requisicao. Antes o usuario era derivado do refresh token:
+        // se ele nao conferisse — token velho, ja rotacionado, outra aba — o
+        // ifPresent nao executava nada e o endpoint ainda devolvia 204.
+        Usuario usuario = usuarioRepository.findByEmail(emailAutenticado)
+                .orElseThrow(() -> new CredenciaisInvalidasException("Sessão inválida."));
+
+        refreshTokenRepository.revogarTodosDoUsuario(usuario.getId());
+        usuario.invalidarTokensAnteriores();
+        usuarioRepository.save(usuario);
     }
 
     // -------------------------------------------------------------------------

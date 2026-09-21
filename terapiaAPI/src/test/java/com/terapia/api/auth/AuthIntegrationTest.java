@@ -165,11 +165,12 @@ class AuthIntegrationTest extends com.terapia.api.support.IntegrationTestBase {
         String refreshToken = objectMapper.readTree(
                 loginResult.getResponse().getContentAsString()).get("refreshToken").asText();
 
-        // 2. Logout
+        // 2. Logout — identificado pelo access token, nao pelo corpo.
+        String accessToken = objectMapper.readTree(
+                loginResult.getResponse().getContentAsString()).get("accessToken").asText();
         String logoutBody = objectMapper.writeValueAsString(Map.of("refreshToken", refreshToken));
         mockMvc.perform(post("/api/auth/logout")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(logoutBody))
+                        .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNoContent());
 
         // 3. Refresh apos logout deve ser 401

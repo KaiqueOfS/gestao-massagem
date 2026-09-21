@@ -92,12 +92,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleParametroInvalido(MethodArgumentTypeMismatchException ex) {
         Class<?> tipo = ex.getRequiredType();
-        String descricao = tipo == null ? "formato valido"
-                : switch (tipo.getSimpleName()) {
-                    case "LocalDate" -> "data no formato AAAA-MM-DD";
-                    case "UUID" -> "identificador (UUID) valido";
-                    default -> "valor do tipo " + tipo.getSimpleName();
-                };
+        // O default nao repete o nome da classe Java: "valor do tipo
+        // StatusAgendamento" entregava um detalhe interno a quem chamou e nao
+        // ajudava em nada quem ia corrigir a chamada. Para enum, o util e a
+        // lista de valores aceitos.
+        String descricao;
+        if (tipo == null) {
+            descricao = "formato valido";
+        } else if (tipo.isEnum()) {
+            descricao = "um destes valores: " + String.join(", ",
+                    java.util.Arrays.stream(tipo.getEnumConstants()).map(String::valueOf).toList());
+        } else {
+            descricao = switch (tipo.getSimpleName()) {
+                case "LocalDate" -> "data no formato AAAA-MM-DD";
+                case "LocalTime" -> "hora no formato HH:MM";
+                case "UUID" -> "identificador (UUID) valido";
+                case "Integer", "Long", "Short" -> "numero inteiro";
+                case "BigDecimal", "Double", "Float" -> "numero";
+                case "Boolean" -> "true ou false";
+                default -> "formato valido";
+            };
+        }
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(ErrorResponse.of(400, "PARAMETRO_INVALIDO",
                         "Parâmetro '" + ex.getName() + "' inválido (esperado " + descricao + ")."));
@@ -115,6 +130,37 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
                 .body(ErrorResponse.of(405, "METODO_NAO_SUPORTADO",
                         "Método " + ex.getMethod() + " não é suportado nesta rota."));
+    }
+
+    /**
+     * Duas gravacoes passaram pela checagem de versao ao mesmo tempo e o
+     * UPDATE da segunda nao encontrou a linha na versao esperada. Mesma
+     * resposta da checagem explicita: 409 e um pedido de recarregar.
+     */
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConflitoDeVersao(
+            org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+        log.warn("Conflito de versao ao gravar: {}", ex.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of(409, "CONFLITO_DE_VERSAO",
+                        "Este registro foi alterado por outra tela enquanto você editava. "
+                        + "Recarregue e refaça a alteração — nada foi gravado por cima."));
+    }
+
+    /**
+     * Banco fora do ar durante o processamento (fora do filtro de
+     * autenticacao, que trata o proprio caso). 503, nunca 401: a credencial
+     * da terapeuta nao tem nada a ver com a infraestrutura ter caido.
+     */
+    @ExceptionHandler({DependenciaIndisponivelException.class,
+            org.springframework.dao.DataAccessResourceFailureException.class,
+            org.springframework.transaction.CannotCreateTransactionException.class})
+    public ResponseEntity<ErrorResponse> handleDependenciaIndisponivel(Exception ex) {
+        log.error("Dependencia indisponivel: {}", ex.getClass().getSimpleName());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(ErrorResponse.of(503, "SERVICO_INDISPONIVEL",
+                        "O sistema está temporariamente indisponível. "
+                        + "Sua sessão continua válida — tente novamente em instantes."));
     }
 
     /**

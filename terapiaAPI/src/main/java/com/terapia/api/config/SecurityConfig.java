@@ -10,6 +10,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
@@ -17,6 +18,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * - /api/health : publica (healthcheck do Railway)
@@ -34,17 +36,27 @@ public class SecurityConfig {
     public SecurityFilterChain filterChain(HttpSecurity http,
             JwtService jwtService,
             UsuarioRepository usuarioRepository,
-            RestAuthenticationEntryPoint entryPoint) throws Exception {
+            RestAuthenticationEntryPoint entryPoint,
+            ObjectMapper objectMapper) throws Exception {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
+                // A API e stateless: quem autentica e o JWT do header. Sem esta
+                // linha o Spring abria sessao HTTP e emitia JSESSIONID no
+                // caminho de erro — cookie que a aplicacao nunca usa e que,
+                // com CSRF desligado, e superficie que nao precisa existir.
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/health").permitAll()
-                        .requestMatchers("/api/auth/**").permitAll()
+                        // Apenas login e refresh sao publicos. O logout precisa
+                        // saber QUEM esta saindo: derivar a identidade so do
+                        // refresh token fazia o logout devolver 204 sem revogar
+                        // nada quando o token nao conferia.
+                        .requestMatchers("/api/auth/login", "/api/auth/refresh").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(
-                        new JwtAuthenticationFilter(jwtService, usuarioRepository),
+                        new JwtAuthenticationFilter(jwtService, usuarioRepository, objectMapper),
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
