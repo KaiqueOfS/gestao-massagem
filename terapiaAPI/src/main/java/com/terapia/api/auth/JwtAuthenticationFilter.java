@@ -1,5 +1,7 @@
 package com.terapia.api.auth;
 
+import com.terapia.api.common.exception.DependenciaIndisponivelException;
+import com.terapia.api.common.exception.ErrorResponse;
 import com.terapia.api.usuario.Usuario;
 import com.terapia.api.usuario.UsuarioRepository;
 import io.jsonwebtoken.Claims;
@@ -9,14 +11,17 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Le o header Authorization: Bearer <token>, valida o access token JWT e, se
@@ -50,10 +55,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UsuarioRepository usuarioRepository;
+    private final ObjectMapper objectMapper;
 
-    public JwtAuthenticationFilter(JwtService jwtService, UsuarioRepository usuarioRepository) {
+    public JwtAuthenticationFilter(JwtService jwtService, UsuarioRepository usuarioRepository,
+            ObjectMapper objectMapper) {
         this.jwtService = jwtService;
         this.usuarioRepository = usuarioRepository;
+        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -61,8 +69,29 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
 
-        autenticar(request.getHeader("Authorization"));
+        try {
+            autenticar(request.getHeader("Authorization"));
+        } catch (DependenciaIndisponivelException e) {
+            // Este filtro roda antes do DispatcherServlet, entao o
+            // GlobalExceptionHandler nao alcanca o que e lancado aqui: a
+            // resposta precisa ser escrita na mao. Sem isto, a falha do banco
+            // terminava como 401 e o frontend deslogava a terapeuta no meio
+            // de um incidente, dizendo que a sessao dela tinha expirado.
+            log.warn("Autenticacao indisponivel: {}", e.getCause().getClass().getSimpleName());
+            responderIndisponivel(response);
+            return;
+        }
         filterChain.doFilter(request, response);
+    }
+
+    private void responderIndisponivel(HttpServletResponse response) throws IOException {
+        response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+        response.setContentType("application/json");
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.getWriter().write(objectMapper.writeValueAsString(
+                ErrorResponse.of(503, "SERVICO_INDISPONIVEL",
+                        "O sistema está temporariamente indisponível. "
+                        + "Sua sessão continua válida — tente novamente em instantes.")));
     }
 
     private void autenticar(String authorization) {
@@ -82,7 +111,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             return;
         }
 
-        Optional<Usuario> usuario = usuarioRepository.findByEmail(claims.getSubject());
+        Optional<Usuario> usuario;
+        try {
+            usuario = usuarioRepository.findByEmail(claims.getSubject());
+        } catch (DataAccessException e) {
+            // Banco fora do ar. Nao da para afirmar que o token e invalido —
+            // so que nao foi possivel conferir. Tratar como "nao autenticado"
+            // faria o frontend limpar a sessao por causa de uma falha de
+            // infraestrutura que nao tem nada a ver com a credencial.
+            throw new DependenciaIndisponivelException("Banco indisponivel na autenticacao", e);
+        }
         if (usuario.isEmpty()) {
             log.debug("Access token com assinatura valida para conta inexistente — recusado.");
             return;

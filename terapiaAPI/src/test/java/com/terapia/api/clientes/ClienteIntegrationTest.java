@@ -199,12 +199,14 @@ class ClienteIntegrationTest extends com.terapia.api.support.IntegrationTestBase
                         .content(body))
                 .andExpect(status().isCreated())
                 .andReturn();
-        String id = objectMapper.readTree(create.getResponse().getContentAsString()).get("id").asText();
+        var criado = objectMapper.readTree(create.getResponse().getContentAsString());
+        String id = criado.get("id").asText();
 
         String updateBody = objectMapper.writeValueAsString(Map.of(
                 "nome", "Mariana Costa Silva",
                 "tipoAtendimento", "PACOTE",
-                "telefone", "11988887777"
+                "telefone", "11988887777",
+                "versao", criado.get("versao").asLong()
         ));
         mockMvc.perform(put("/api/clientes/" + id)
                         .header("Authorization", "Bearer " + token)
@@ -218,7 +220,8 @@ class ClienteIntegrationTest extends com.terapia.api.support.IntegrationTestBase
 
     @Test
     void atualizarClienteInexistenteRetorna404() throws Exception {
-        String body = objectMapper.writeValueAsString(Map.of("nome", "Qualquer", "tipoAtendimento", "AVULSO"));
+        String body = objectMapper.writeValueAsString(
+                Map.of("nome", "Qualquer", "tipoAtendimento", "AVULSO", "versao", 0));
 
         mockMvc.perform(put("/api/clientes/" + UUID.randomUUID())
                         .header("Authorization", "Bearer " + token)

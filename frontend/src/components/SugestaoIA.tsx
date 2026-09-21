@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useId, useRef, useState } from 'react';
 import { ApiError, api } from '../lib/api';
 import type { StatusIa, SugestaoIa } from '../lib/types';
 import { useRecurso } from '../lib/useRecurso';
@@ -36,6 +36,9 @@ export function SugestaoIA({
   const [erro, setErro] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
   const idMotivo = useId();
+  // Permite desistir da sugestao sem esperar o servidor: a chamada a IA pode
+  // levar dezenas de segundos quando o provedor esta lento.
+  const abortRef = useRef<AbortController | null>(null);
 
   const status = useStatusIa();
 
@@ -51,15 +54,30 @@ export function SugestaoIA({
     }
     setErro(null);
     setGerando(true);
+    const controle = new AbortController();
+    abortRef.current = controle;
     try {
-      setSugestao(await api.post<SugestaoIa>(caminho, corpo));
+      setSugestao(await api.post<SugestaoIa>(caminho, corpo, controle.signal));
     } catch (e) {
+      // Cancelamento e escolha da terapeuta, nao falha: sai em silencio.
+      if (controle.signal.aborted) {
+        return;
+      }
       // Falha da IA nao pode parecer falha do sistema: e um aviso local.
       setErro(e instanceof ApiError ? e.message : 'Não foi possível gerar a sugestão. Tente novamente.');
       setSugestao(null);
     } finally {
-      setGerando(false);
+      if (abortRef.current === controle) {
+        abortRef.current = null;
+        setGerando(false);
+      }
     }
+  }
+
+  function cancelar() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setGerando(false);
   }
 
   return (
@@ -76,24 +94,31 @@ export function SugestaoIA({
             </p>
           )}
         </div>
-        <button
-          type="button"
-          className="btn btn-secondary btn-sm"
-          onClick={() => void gerar()}
-          disabled={gerando || !habilitado}
-          aria-describedby={!habilitado && motivoDesabilitado ? idMotivo : undefined}
-        >
-          {gerando ? (
-            <>
-              <span className="spinner" aria-hidden="true" />
-              Gerando…
-            </>
-          ) : sugestao ? (
-            'Gerar outra'
-          ) : (
-            'Pedir sugestão'
+        <div className="ia-bloco-acoes">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={() => void gerar()}
+            disabled={gerando || !habilitado}
+            aria-describedby={!habilitado && motivoDesabilitado ? idMotivo : undefined}
+          >
+            {gerando ? (
+              <>
+                <span className="spinner" aria-hidden="true" />
+                Gerando…
+              </>
+            ) : sugestao ? (
+              'Gerar outra'
+            ) : (
+              'Pedir sugestão'
+            )}
+          </button>
+          {gerando && (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={cancelar}>
+              Cancelar
+            </button>
           )}
-        </button>
+        </div>
       </div>
 
       {erro && (

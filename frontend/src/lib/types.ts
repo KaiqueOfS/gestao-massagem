@@ -43,6 +43,8 @@ export interface Cliente {
   tipoAtendimento: TipoAtendimento;
   ativo: boolean;
   createdAt: string;
+  /** Versao do registro. Precisa voltar no PUT para o servidor detectar edicao concorrente. */
+  versao: number;
 }
 
 export interface Agendamento {

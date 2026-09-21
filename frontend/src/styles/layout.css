@@ -1176,6 +1176,34 @@
   }
 }
 
+/* Telefones estreitos (iPhone SE e similares, 320px).
+   O calendario tem sete colunas fixas: com o piso de 40px por celula a grade
+   pedia 320px de largura interna, mais do que os 272px que sobram depois da
+   margem da pagina e do padding do cartao. O resultado era a coluna de sabado
+   cortada na borda do cartao, sem scroll para alcanca-la — os sabados do mes
+   ficavam literalmente inacessiveis.
+
+   Aqui a celula cede altura para caber a semana inteira. 34px fica abaixo dos
+   44px de alvo confortavel, mas 44 x 7 = 308px nao cabe em 288px de viewport:
+   nesta largura, ou a semana aparece inteira ou o alvo e maior. Ver a semana
+   completa vale mais, e 34px continua acima do minimo de 24px da WCAG 2.5.8. */
+@media (max-width: 360px) {
+  .days {
+    gap: 2px;
+    padding-left: var(--space-1);
+    padding-right: var(--space-1);
+  }
+
+  .weekdays {
+    padding-left: var(--space-1);
+    padding-right: var(--space-1);
+  }
+
+  .day {
+    min-height: 34px;
+  }
+}
+
 /* ------------------------------------------------------------------------
    Seletor de tema
    ------------------------------------------------------------------------ */

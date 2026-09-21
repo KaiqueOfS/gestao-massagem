@@ -1,0 +1,13 @@
+-- Controle otimista de concorrencia na edicao de cliente.
+--
+-- O problema que isto fecha: duas edicoes simultaneas do mesmo cadastro
+-- gravavam as duas, e a segunda apagava em silencio o que a primeira
+-- escreveu. Nada avisava ninguem — a alteracao simplesmente sumia.
+--
+-- Com a coluna de versao, quem salva precisa dizer de qual versao partiu.
+-- Se o registro ja avancou, a gravacao e recusada com 409 e a interface
+-- recarrega, em vez de sobrescrever trabalho alheio.
+--
+-- DEFAULT 0 para as linhas que ja existem; o JPA cuida do incremento daqui
+-- em diante.
+ALTER TABLE clientes ADD COLUMN versao BIGINT NOT NULL DEFAULT 0;

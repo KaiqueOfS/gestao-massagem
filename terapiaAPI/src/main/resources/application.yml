@@ -6,6 +6,12 @@ spring:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:terapia}
     username: ${DB_USER:terapia}
     password: ${DB_PASSWORD:terapia_dev_only}
+    hikari:
+      # Com o banco no ar, pegar conexao do pool leva milissegundos. O padrao
+      # de 30s so aparece quando o banco esta fora — e ai cada requisicao fica
+      # 30 segundos pendurada antes de falhar. 5s ainda e folga enorme para o
+      # caso normal e faz a indisponibilidade ser reportada rapido.
+      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:5000}
 
   jpa:
     hibernate:

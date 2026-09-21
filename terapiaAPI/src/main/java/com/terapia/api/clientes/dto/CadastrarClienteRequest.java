@@ -16,9 +16,9 @@ public record CadastrarClienteRequest(
         @Size(max = 150, message = "E-mail deve ter no máximo 150 caracteres.") String email,
         Sexo sexo,
         @Size(max = 100, message = "Profissão deve ter no máximo 100 caracteres.") String profissao,
-        String queixaPrincipal,
-        String condicoesSaude,
-        String medicamentos,
-        String observacoes,
+        @Size(max = 2000, message = "Queixa principal: texto longo demais (máximo 2000 caracteres).") String queixaPrincipal,
+        @Size(max = 2000, message = "Condições de saúde: texto longo demais (máximo 2000 caracteres).") String condicoesSaude,
+        @Size(max = 2000, message = "Medicamentos: texto longo demais (máximo 2000 caracteres).") String medicamentos,
+        @Size(max = 4000, message = "Observações: texto longo demais (máximo 4000 caracteres).") String observacoes,
         TipoAtendimento tipoAtendimento
 ) {}

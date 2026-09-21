@@ -21,14 +21,16 @@ public record ClienteResponse(
         String observacoes,
         TipoAtendimento tipoAtendimento,
         boolean ativo,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        /** Versao atual do registro. Quem for editar precisa devolver este valor. */
+        Long versao
 ) {
     public static ClienteResponse from(Cliente c) {
         return new ClienteResponse(
                 c.getId(), c.getNome(), c.getDataNascimento(), c.getTelefone(),
                 c.getEmail(), c.getSexo(), c.getProfissao(), c.getQueixaPrincipal(),
                 c.getCondicoesSaude(), c.getMedicamentos(), c.getObservacoes(),
-                c.getTipoAtendimento(), c.isAtivo(), c.getCreatedAt()
+                c.getTipoAtendimento(), c.isAtivo(), c.getCreatedAt(), c.getVersao()
         );
     }
 }
