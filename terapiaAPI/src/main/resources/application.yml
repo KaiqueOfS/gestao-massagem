@@ -53,10 +53,25 @@ app:
     bloqueio-minutos: ${LOGIN_BLOQUEIO_MINUTOS:15}
 
 ia:
+  # Qual provedor atende as sugestoes: anthropic (padrao) ou groq.
+  # A troca e por variavel de ambiente, sem mexer em codigo nem redeploy de
+  # imagem. Ausente = anthropic, que e o comportamento historico.
+  provedor: ${IA_PROVEDOR:anthropic}
+
   # Sem chave, a assistencia por IA fica desligada e o sistema opera em modo
   # manual: /api/ia/status devolve disponivel=false e a interface esconde os
   # botoes de sugestao. Nenhuma outra funcionalidade depende disto.
+  # Vale para os dois provedores: cada um le a sua propria chave.
   api-key: ${ANTHROPIC_API_KEY:}
+
+  groq:
+    # API OpenAI-compativel. A chave vive so aqui, vinda do ambiente — nunca
+    # em arquivo versionado, nunca no frontend.
+    api-key: ${GROQ_API_KEY:}
+    base-url: ${GROQ_BASE_URL:https://api.groq.com/openai/v1}
+    # 120b, e nao 20b: a PoC registrou ressalvas clinicas no 20b. Velocidade
+    # nao compensa sugestao pior para quem vai revisar o texto.
+    modelo: ${GROQ_MODEL:openai/gpt-oss-120b}
   base-url: ${IA_BASE_URL:https://api.anthropic.com}
   modelo: ${IA_MODELO:claude-sonnet-5}
   max-tokens: ${IA_MAX_TOKENS:700}

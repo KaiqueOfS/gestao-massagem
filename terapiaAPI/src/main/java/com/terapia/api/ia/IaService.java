@@ -36,7 +36,17 @@ public class IaService {
             - Nao faca diagnostico medico nem prescreva medicamento.
             - Nao afirme certezas clinicas: o texto e um ponto de partida que a
               terapeuta vai revisar e editar.
-            - Se a queixa for vaga demais, diga que informacoes faltam.
+
+            Regra da regiao (importante):
+            - Use SOMENTE as regioes anatomicas que a queixa informar. Se a
+              queixa nao disser onde, NAO escolha uma regiao por conta propria.
+              Exemplo: "estou com um travamento" nao autoriza falar em
+              travamento cervical nem lombar.
+            - Sem regiao informada, diga qual informacao falta (onde, desde
+              quando, o que piora) e sugira apenas condutas gerais e seguras
+              que nao dependam de localizacao, deixando claro que a definicao
+              depende da avaliacao presencial da terapeuta.
+            - Nao transforme hipotese em fato: "pode envolver" nunca vira "envolve".
             """;
 
     private static final String INSTRUCAO_PLANO = """
@@ -80,28 +90,46 @@ public class IaService {
             - Se as informacoes forem insuficientes para algum campo, use string
               vazia ou lista vazia em vez de inventar.
             - Tudo aqui e sugestao: quem decide a conduta e a terapeuta.
+
+            Regra da regiao (importante):
+            - "regioes" so pode conter regiao que a avaliacao informou, seja na
+              queixa, no campo de regioes do corpo ou nos sintomas. Se nada
+              indicar onde, devolva "regioes": [] — lista vazia, nunca um palpite.
+            - Nao deduza a regiao a partir da modalidade nem da terapia indicada.
+              Uma queixa como "travamento", sem localizacao, nao vira cervical
+              nem lombar.
+            - Quando faltar a regiao, registre isso em "pontosDeAtencao" (ex.:
+              "localizacao nao informada — confirmar na avaliacao presencial")
+              e mantenha "justificativa" honesta sobre o que ainda nao da para
+              concluir.
             """;
 
-    private final ClaudeClient claudeClient;
+    private final IAProvider provedor;
     private final LeitorDeSugestaoDePlano leitor;
     private final int maxChamadasPorHora;
+    private final int maxTokensTecnicas;
     private final int maxTokensPlano;
     private final Deque<Instant> chamadas = new ArrayDeque<>();
 
-    public IaService(ClaudeClient claudeClient,
+    public IaService(IAProvider provedor,
             LeitorDeSugestaoDePlano leitor,
             @Value("${ia.max-chamadas-por-hora:60}") int maxChamadasPorHora,
+            // Mesmo default de antes: o teto das tecnicas passou a ser
+            // informado aqui porque a interface do provedor nao guarda estado
+            // de negocio — quem decide quanto gastar e quem monta o prompt.
+            @Value("${ia.max-tokens:700}") int maxTokensTecnicas,
             // A sugestao de plano e estruturada e bem mais longa que a de
             // tecnicas; cortar no teto padrao truncaria o JSON no meio.
             @Value("${ia.max-tokens-plano:1600}") int maxTokensPlano) {
-        this.claudeClient = claudeClient;
+        this.provedor = provedor;
         this.leitor = leitor;
         this.maxChamadasPorHora = maxChamadasPorHora;
+        this.maxTokensTecnicas = maxTokensTecnicas;
         this.maxTokensPlano = maxTokensPlano;
     }
 
     public StatusIaResponse status() {
-        if (!claudeClient.configurado()) {
+        if (!provedor.configurado()) {
             return new StatusIaResponse(false,
                     "Assistência por IA não configurada. As telas funcionam normalmente em modo manual.");
         }
@@ -120,8 +148,8 @@ public class IaService {
         fecharDados(prompt);
 
         return SugestaoResponse.de(
-                claudeClient.completar(INSTRUCAO_TECNICAS, prompt.toString()),
-                claudeClient.getModelo());
+                provedor.completar(INSTRUCAO_TECNICAS, prompt.toString(), maxTokensTecnicas),
+                provedor.getModelo());
     }
 
     public SugestaoPlanoResponse sugerirPlano(SugestaoPlanoRequest req) {
@@ -140,8 +168,13 @@ public class IaService {
         acrescentar(prompt, "Observações da terapeuta", req.observacoes());
         fecharDados(prompt);
 
-        String bruto = claudeClient.completar(INSTRUCAO_PLANO, prompt.toString(), maxTokensPlano);
-        return leitor.ler(bruto, claudeClient.getModelo());
+        // Com contrato de saida: o provedor que souber impor o formato entrega
+        // JSON garantido; quem nao souber cai na geracao livre, que o
+        // LeitorDeSugestaoDePlano ja sabe tolerar. O parser continua sendo a
+        // autoridade nos dois caminhos.
+        String bruto = provedor.completarEstruturado(
+                INSTRUCAO_PLANO, prompt.toString(), maxTokensPlano, EsquemaDoPlano.json());
+        return leitor.ler(bruto, provedor.getModelo());
     }
 
     /*

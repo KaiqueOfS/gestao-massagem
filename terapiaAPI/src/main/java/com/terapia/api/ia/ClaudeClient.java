@@ -6,6 +6,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -30,7 +31,8 @@ import org.springframework.web.client.RestClientException;
  * - max_tokens limitado: contem o custo por chamada.
  */
 @Component
-public class ClaudeClient {
+@ConditionalOnProperty(name = "ia.provedor", havingValue = "anthropic", matchIfMissing = true)
+public class ClaudeClient implements IAProvider {
 
     private static final Logger log = LoggerFactory.getLogger(ClaudeClient.class);
     private static final String VERSAO_API = "2023-06-01";
