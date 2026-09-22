@@ -1,0 +1,12 @@
+# Contexto do build da imagem: so pom.xml e src/ sao usados.
+target/
+.idea/
+.vscode/
+.mvn/
+mvnw
+mvnw.cmd
+docker/
+docker-compose.yml
+*.log
+.env
+.env.*

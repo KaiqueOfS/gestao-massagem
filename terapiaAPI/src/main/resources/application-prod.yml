@@ -11,7 +11,11 @@
 
 spring:
   datasource:
-    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}
+    # Banco gerenciado (Neon) so aceita conexao cifrada. Sem sslmode o driver
+    # usa "prefer", que cairia para texto puro se o servidor permitisse;
+    # "require" garante TLS. DB_SSLMODE existe so para teste local contra um
+    # Postgres sem TLS — em producao, nao defina.
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=${DB_SSLMODE:require}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
 

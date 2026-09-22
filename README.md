@@ -46,11 +46,11 @@ Terapia/
 │   │   ├── config/         Spring Security e CORS
 │   │   ├── dashboard/      Resumo do dia e da semana
 │   │   ├── faturamento/    Pacotes e lançamentos
-│   │   ├── ia/             Integração com a Claude API
+│   │   ├── ia/             Integração de IA (Groq ou Anthropic, por IA_PROVEDOR)
 │   │   ├── planos/         Plano terapêutico
 │   │   ├── prontuarios/    Ficha clínica por sessão
 │   │   └── usuario/        Usuária única e bootstrap inicial
-│   ├── src/main/resources/db/migration/   Migrations Flyway (V1–V13)
+│   ├── src/main/resources/db/migration/   Migrations Flyway (V1–V14)
 │   ├── docker/initdb/      Cria o banco de testes na primeira subida
 │   └── docker-compose.yml  Postgres 16 na porta 5433
 └── frontend/            Frontend — React 18 + TypeScript + Vite
@@ -71,7 +71,7 @@ Terapia/
 | Auth      | JWT (JJWT 0.12) + refresh token opaco no banco |
 | Frontend  | React 18, TypeScript 5.7, Vite 6, React Router |
 | Testes    | JUnit 5 + MockMvc (backend), Vitest + Testing Library (frontend) |
-| IA        | Claude API (Anthropic), opcional               |
+| IA        | Groq (gpt-oss-120b) ou Claude API, opcional    |
 
 Não há biblioteca de UI nem de data fetching no frontend: a identidade visual é
 própria e o volume de telas não justifica a dependência.
@@ -146,7 +146,7 @@ com `VITE_API_URL` num arquivo `.env` — veja `.env.example`).
 | `DB_HOST` / `DB_PORT`      | `localhost` / `5433`          | Postgres |
 | `DB_NAME`                  | `terapia`                     | Banco |
 | `DB_USER` / `DB_PASSWORD`  | `terapia` / `terapia_dev_only`| Credenciais |
-| `SERVER_PORT`              | `8082`                        | Porta da API |
+| `SERVER_PORT`              | `PORT`, senão `8082`          | Porta da API. No Render vem de `PORT`, injetada pela plataforma |
 | `JWT_SECRET`               | valor de desenvolvimento      | **Obrigatório em produção.** Assina o access token |
 | `JWT_EXPIRATION_MS`        | `900000` (15 min)             | Validade do access token |
 | `JWT_REFRESH_EXPIRATION_MS`| `604800000` (7 dias)          | Validade do refresh token |
@@ -198,6 +198,7 @@ Hibernate nunca altera o schema, só confere se o mapeamento bate com o banco.
 | V11    | `planos_terapeuticos.origem` (manual ou sugestão da IA revisada) |
 | V12    | `usuarios.tokens_validos_apos` — faz o logout invalidar o access token |
 | V13    | Índice único parcial de horário na agenda (duplo envio) |
+| V14    | `clientes.versao` — controle otimista de concorrência na edição de cliente |
 
 Regras de integridade que vivem no banco, e não só no código:
 
@@ -611,9 +612,50 @@ campo vazio silencioso. JSON irrecuperável vira 503 com mensagem acionável.
 
 ## Deploy
 
-Pensado para Railway (API + Postgres) e Vercel (frontend), como na proposta
-original. Nada de deploy está automatizado neste repositório — publicar é um
-passo manual.
+Frontend na **Vercel**, API no **Render** (Docker), banco no **Neon**
+(PostgreSQL gerenciado) e IA pelo **Groq**. Nada de deploy está automatizado
+neste repositório — publicar é um passo manual. Rode as suítes (`./mvnw test`
+e `npm test`) antes de publicar: o build da imagem não roda os testes, que
+precisam de um Postgres real.
+
+### Frontend — Vercel
+
+| Configuração | Valor |
+| --- | --- |
+| Root Directory | `frontend` |
+| Build Command | `npm run build` |
+| Output Directory | `dist` |
+| Variável | `VITE_API_URL` = URL pública da API no Render, sem barra final |
+
+`VITE_API_URL` é embutida no build: mudou a URL da API, gere um novo build.
+Ela é pública por natureza — nunca coloque segredo em variável `VITE_*`.
+`frontend/vercel.json` devolve o `index.html` para qualquer rota, para que
+abrir `/clientes/...` direto ou recarregar a página não dê 404.
+
+### API — Render
+
+Web Service com runtime **Docker**, Root Directory `terapiaAPI` (usa o
+`terapiaAPI/Dockerfile`). Health Check Path: `/api/health`.
+
+A imagem já sobe com `SPRING_PROFILES_ACTIVE=prod` e escuta na porta que o
+Render injeta em `PORT` — não é preciso definir porta. Localmente, sem `PORT`,
+continua em 8082.
+
+### Banco — Neon
+
+Use os dados de conexão do painel do Neon nas variáveis `DB_HOST`, `DB_PORT`
+(5432), `DB_NAME`, `DB_USER` e `DB_PASSWORD`. Em `prod` a URL JDBC exige TLS
+(`sslmode=require`), que o Neon requer. As migrations do Flyway rodam sozinhas
+na primeira subida.
+
+### IA — Groq
+
+| Variável | Valor |
+| --- | --- |
+| `IA_PROVEDOR` | `groq` |
+| `GROQ_API_KEY` | segredo — só no painel do Render |
+| `GROQ_MODEL` | `openai/gpt-oss-120b` (padrão; opcional) |
+| `GROQ_BASE_URL` | `https://api.groq.com/openai/v1` (padrão; opcional) |
 
 ### Suba a API com o perfil de produção
 
@@ -641,17 +683,20 @@ Bloqueiam o startup em `prod`:
 
 | Variável | Onde |
 | --- | --- |
-| `SPRING_PROFILES_ACTIVE=prod` | API |
+| `SPRING_PROFILES_ACTIVE=prod` | API — já definido na imagem Docker |
 | `JWT_SECRET` | API — segredo forte, exclusivo deste ambiente, mínimo 32 caracteres |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | API |
-| `CORS_ALLOWED_ORIGINS` | API — domínio real do frontend, separado por vírgula |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | API — dados do Neon |
+| `CORS_ALLOWED_ORIGINS` | API — domínio real do frontend na Vercel (`https://...`), separado por vírgula |
 | `VITE_API_URL` | Frontend — URL pública da API, definida no build |
+
+`CORS_ALLOWED_ORIGINS` lista origens exatas, sem curinga: os previews da
+Vercel usam outro domínio e só acessam a API se forem incluídos na lista.
 
 Opcional:
 
 | Variável | Efeito se ausente |
 | --- | --- |
-| `ANTHROPIC_API_KEY` / `GROQ_API_KEY` (+ `IA_PROVEDOR=groq`) | A assistência por IA fica desligada; todo o resto funciona |
+| `IA_PROVEDOR=groq` + `GROQ_API_KEY` (ver "IA — Groq") | A assistência por IA fica desligada; todo o resto funciona |
 
 Gerar um `JWT_SECRET`:
 
