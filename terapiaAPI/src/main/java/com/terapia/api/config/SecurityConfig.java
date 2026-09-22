@@ -21,7 +21,7 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * - /api/health : publica (healthcheck do Railway)
+ * - /api/health : publica (health check do Render)
  * - /api/auth/** : publica (login, refresh, logout)
  * - todo o resto : exige JWT valido
  *

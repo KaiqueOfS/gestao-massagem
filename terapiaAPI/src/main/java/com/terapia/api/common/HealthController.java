@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
  * serve nenhuma requisicao.
  *
  * Antes este endpoint devolvia a string "UP" fixa. Com o Postgres parado ele
- * continuava respondendo 200/UP — o orquestrador (Railway) manteria trafego
+ * continuava respondendo 200/UP — o orquestrador (Render) manteria trafego
  * numa instancia incapaz de atender qualquer chamada, e o alarme so viria
  * pela terapeuta.
  *

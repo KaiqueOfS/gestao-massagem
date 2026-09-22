@@ -49,7 +49,7 @@ public class AuthController {
     }
 
     /**
-     * Atras de um proxy (Railway, Vercel) o IP real chega em X-Forwarded-For;
+     * Atras de um proxy (Render) o IP real chega em X-Forwarded-For;
      * o primeiro elemento da lista e o cliente original.
      */
     private String ipDe(HttpServletRequest http) {
