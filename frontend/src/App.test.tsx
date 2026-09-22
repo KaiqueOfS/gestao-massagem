@@ -209,4 +209,69 @@ describe('navegacao e autenticacao', () => {
     expect(await screen.findByText(/não foi possível carregar/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /tentar novamente/i })).toBeInTheDocument();
   });
+
+  function entrarNoDashboard() {
+    localStorage.setItem(
+      'terapia.sessao',
+      JSON.stringify({ accessToken: 'token', refreshToken: 'refresh', nome: 'Ana', email: 'e@e.com' }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <App />
+      </MemoryRouter>,
+    );
+  }
+
+  it('menu lateral recolhe e expande pelo botao, e lembra a escolha', async () => {
+    entrarNoDashboard();
+    const usuario = userEvent.setup();
+
+    const botao = await screen.findByRole('button', { name: 'Recolher menu lateral' });
+    expect(botao).toHaveAttribute('aria-expanded', 'true');
+    expect(botao).toHaveAttribute('aria-controls', 'navegacao-principal');
+
+    await usuario.click(botao);
+
+    expect(botao).toHaveAccessibleName('Expandir menu lateral');
+    expect(botao).toHaveAttribute('aria-expanded', 'false');
+    expect(localStorage.getItem('terapia.sidebar-recolhida')).toBe('1');
+    // Recolhido, o texto so fica invisivel: o link continua com nome.
+    expect(screen.getByRole('link', { name: 'Agenda' })).toHaveAttribute('title', 'Agenda');
+
+    await usuario.click(botao);
+
+    expect(botao).toHaveAttribute('aria-expanded', 'true');
+    expect(localStorage.getItem('terapia.sidebar-recolhida')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Agenda' })).not.toHaveAttribute('title');
+  });
+
+  it('menu lateral alterna pelo teclado, com Enter e com Espaco', async () => {
+    entrarNoDashboard();
+    const usuario = userEvent.setup();
+    const botao = await screen.findByRole('button', { name: 'Recolher menu lateral' });
+
+    botao.focus();
+    await usuario.keyboard('{Enter}');
+    expect(botao).toHaveAttribute('aria-expanded', 'false');
+
+    await usuario.keyboard(' ');
+    expect(botao).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('menu recolhido salvo abre recolhido e a navegacao continua funcionando', async () => {
+    localStorage.setItem('terapia.sidebar-recolhida', '1');
+    entrarNoDashboard();
+    const usuario = userEvent.setup();
+
+    const botao = await screen.findByRole('button', { name: 'Expandir menu lateral' });
+    expect(botao).toHaveAttribute('aria-expanded', 'false');
+
+    await usuario.click(screen.getByRole('link', { name: 'Clientes' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: 'Clientes' })).toHaveAttribute('aria-current', 'page');
+    });
+    // Trocar de pagina nao reabre o menu.
+    expect(screen.getByRole('button', { name: 'Expandir menu lateral' })).toBeInTheDocument();
+  });
 });

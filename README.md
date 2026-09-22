@@ -156,8 +156,12 @@ com `VITE_API_URL` num arquivo `.env` — veja `.env.example`).
 | `ADMIN_BOOTSTRAP_EMAIL`    | vazio                         | Conta inicial (só na primeira execução) |
 | `ADMIN_BOOTSTRAP_PASSWORD` | vazio                         | Senha inicial (só na primeira execução) |
 | `ADMIN_BOOTSTRAP_NOME`     | `Terapeuta`                   | Nome da conta inicial |
-| `ANTHROPIC_API_KEY`        | vazio                         | Liga a assistência por IA. Sem ela, o sistema opera em modo manual |
-| `IA_MODELO`                | `claude-sonnet-5`             | Modelo usado |
+| `IA_PROVEDOR`              | `anthropic`                   | Provedor da IA: `anthropic` ou `groq`. Cada um lê só a própria chave |
+| `ANTHROPIC_API_KEY`        | vazio                         | Chave do provedor `anthropic`. Sem ela, o sistema opera em modo manual |
+| `GROQ_API_KEY`             | vazio                         | Chave do provedor `groq`. **Só tem efeito com `IA_PROVEDOR=groq`** |
+| `GROQ_MODEL`               | `openai/gpt-oss-120b`         | Modelo usado no Groq |
+| `GROQ_BASE_URL`            | `https://api.groq.com/openai/v1` | Endpoint do Groq (útil para testes locais) |
+| `IA_MODELO`                | `claude-sonnet-5`             | Modelo usado no provedor `anthropic` |
 | `IA_MAX_TOKENS`            | `700`                         | Teto por resposta nas sugestões de técnicas |
 | `IA_MAX_TOKENS_PLANO`      | `1600`                        | Teto na sugestão estruturada de plano, que é mais longa |
 | `IA_TIMEOUT_SEGUNDOS`      | `30`                          | Timeout da chamada |
@@ -544,6 +548,16 @@ curl -s http://localhost:8082/api/ia/status -H "Authorization: Bearer $TOKEN"
 sugestão aparecem na ficha do cliente. Ao encerrar o teste, basta subir a API
 sem a variável: o sistema volta ao modo manual.
 
+Com o Groq, as duas variáveis são necessárias — só a chave não basta, porque o
+provedor padrão é `anthropic`:
+
+```bash
+IA_PROVEDOR=groq GROQ_API_KEY="sua-chave" ./mvnw spring-boot:run
+```
+
+O log de inicialização diz qual provedor ficou ativo e se a credencial chegou
+(nunca o valor), e avisa quando uma chave foi definida para o provedor errado.
+
 No PowerShell, `$env:ANTHROPIC_API_KEY` persiste pelo resto da sessão do
 terminal — use `$env:ANTHROPIC_API_KEY=$null` ao terminar, ou prefira um
 terminal descartável. Evite passar a chave em linha de comando em máquina
@@ -637,7 +651,7 @@ Opcional:
 
 | Variável | Efeito se ausente |
 | --- | --- |
-| `ANTHROPIC_API_KEY` | A assistência por IA fica desligada; todo o resto funciona |
+| `ANTHROPIC_API_KEY` / `GROQ_API_KEY` (+ `IA_PROVEDOR=groq`) | A assistência por IA fica desligada; todo o resto funciona |
 
 Gerar um `JWT_SECRET`:
 

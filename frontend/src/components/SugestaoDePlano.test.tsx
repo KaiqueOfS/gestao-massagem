@@ -275,4 +275,80 @@ describe('SugestaoDePlano', () => {
 
     expect(screen.getByText(/a partir das informações enviadas/i)).toBeInTheDocument();
   });
+
+  /**
+   * Fetch que so termina quando a requisicao e abortada — como a IA real
+   * quando o provedor demora. A primeira chamada ao plano fica pendurada;
+   * as seguintes respondem normalmente.
+   */
+  function segurarPrimeiraSugestao() {
+    const fetchPadrao = globalThis.fetch;
+    let segurou = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        const caminho = new URL(url, 'http://localhost').pathname;
+        if (caminho === '/api/ia/sugestoes/plano' && !segurou) {
+          segurou = true;
+          return new Promise<Response>((_, rejeitar) => {
+            init?.signal?.addEventListener('abort', () =>
+              rejeitar(new DOMException('The operation was aborted.', 'AbortError')),
+            );
+          });
+        }
+        return fetchPadrao(url, init);
+      }),
+    );
+  }
+
+  it('cancelar encerra o carregamento sem mostrar erro', async () => {
+    segurarPrimeiraSugestao();
+    montar();
+    const usuario = userEvent.setup();
+
+    await usuario.click(await screen.findByRole('button', { name: /gerar sugestão/i }));
+    expect(await screen.findByText(/a ia está gerando a sugestão/i)).toBeInTheDocument();
+
+    await usuario.click(screen.getByRole('button', { name: /cancelar sugestão da ia/i }));
+
+    expect(screen.queryByText(/a ia está gerando a sugestão/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /gerar sugestão/i })).toBeEnabled();
+  });
+
+  it('depois de cancelar, uma nova geracao chega e e exibida', async () => {
+    respostas.set('/api/ia/sugestoes/plano', SUGESTAO);
+    segurarPrimeiraSugestao();
+    montar();
+    const usuario = userEvent.setup();
+
+    await usuario.click(await screen.findByRole('button', { name: /gerar sugestão/i }));
+    await usuario.click(await screen.findByRole('button', { name: /cancelar sugestão da ia/i }));
+    await gerar(usuario);
+
+    expect(screen.getByText('1 a 2 sessões por semana')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('sem modalidade e sem regiao, mostra o resto sem campo vazio nem regiao inventada', async () => {
+    respostas.set('/api/ia/sugestoes/plano', {
+      ...SUGESTAO,
+      terapia: {
+        ...SUGESTAO.terapia,
+        modalidade: null,
+        regioes: [],
+        pontosDeAtencao: ['Localização não informada — confirmar na avaliação presencial'],
+      },
+    });
+    montar();
+    const usuario = userEvent.setup();
+
+    await gerar(usuario);
+
+    expect(screen.getByRole('heading', { name: 'Terapia indicada' })).toBeInTheDocument();
+    expect(screen.getByText(/Reduzir tensão cervical/)).toBeInTheDocument();
+    expect(screen.queryByText(/^Regiões:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/localização não informada/i)).toBeInTheDocument();
+    expect(screen.queryByText('null')).not.toBeInTheDocument();
+  });
 });

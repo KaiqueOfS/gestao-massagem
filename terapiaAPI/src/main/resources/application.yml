@@ -75,6 +75,10 @@ ia:
   base-url: ${IA_BASE_URL:https://api.anthropic.com}
   modelo: ${IA_MODELO:claude-sonnet-5}
   max-tokens: ${IA_MAX_TOKENS:700}
+  # Documentada no README, mas antes nao existia aqui: IA_MAX_TOKENS_PLANO nao
+  # chega sozinha a ia.max-tokens-plano (o relaxed binding esperaria
+  # IA_MAXTOKENSPLANO). No Groq o raciocinio do modelo gasta deste mesmo teto.
+  max-tokens-plano: ${IA_MAX_TOKENS_PLANO:1600}
   timeout-segundos: ${IA_TIMEOUT_SEGUNDOS:30}
   max-chamadas-por-hora: ${IA_MAX_CHAMADAS_POR_HORA:60}
 

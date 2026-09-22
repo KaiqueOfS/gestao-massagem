@@ -9,7 +9,33 @@ import { SeletorDeTema } from './SeletorDeTema';
  * No desktop a navegacao e uma coluna fixa. Abaixo de 860px ela vira gaveta,
  * aberta por um botao na barra superior — e fecha sozinha ao navegar, para
  * nao cobrir a tela que a terapeuta acabou de abrir.
+ *
+ * No desktop a coluna tambem pode ser recolhida para so os icones. A escolha
+ * fica salva no navegador, como o tema. Na gaveta (tablet/celular) o
+ * recolhimento nao se aplica: la a navegacao ja some quando nao esta em uso.
  */
+
+const CHAVE_RECOLHIDA = 'terapia.sidebar-recolhida';
+
+function lerRecolhida(): boolean {
+  try {
+    return localStorage.getItem(CHAVE_RECOLHIDA) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function gravarRecolhida(recolhida: boolean): void {
+  try {
+    if (recolhida) {
+      localStorage.setItem(CHAVE_RECOLHIDA, '1');
+    } else {
+      localStorage.removeItem(CHAVE_RECOLHIDA);
+    }
+  } catch {
+    /* sem persistencia: a escolha vale so para esta aba */
+  }
+}
 
 const ITENS = [
   { para: '/', rotulo: 'Dashboard', icone: IconeDashboard, fim: true },
@@ -21,7 +47,17 @@ const ITENS = [
 export function AppShell() {
   const { usuario, sair } = useAuth();
   const [menuAberto, setMenuAberto] = useState(false);
+  // Lido na inicializacao, nao num efeito: a casca ja nasce na largura certa,
+  // sem animar do estado expandido ao recarregar a pagina.
+  const [recolhida, setRecolhida] = useState(lerRecolhida);
   const location = useLocation();
+
+  function alternarRecolhida() {
+    setRecolhida((atual) => {
+      gravarRecolhida(!atual);
+      return !atual;
+    });
+  }
 
   useEffect(() => {
     setMenuAberto(false);
@@ -38,7 +74,7 @@ export function AppShell() {
   }, [menuAberto]);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${recolhida ? ' app-shell-recolhida' : ''}`}>
       <a className="skip-link" href="#conteudo">
         Pular para o conteúdo
       </a>
@@ -72,6 +108,25 @@ export function AppShell() {
         <div className="sidebar-brand">
           <p className="sidebar-brand-name">Terapia</p>
           <p className="sidebar-brand-sub">Gestão de atendimentos</p>
+          <button
+            type="button"
+            className="sidebar-recolher"
+            onClick={alternarRecolhida}
+            aria-label={recolhida ? 'Expandir menu lateral' : 'Recolher menu lateral'}
+            aria-expanded={!recolhida}
+            aria-controls="navegacao-principal"
+            title={recolhida ? 'Expandir menu' : 'Recolher menu'}
+          >
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path
+                d="M9.5 4 5.5 8l4 4"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
         </div>
 
         <div className="sidebar-nav">
@@ -81,9 +136,11 @@ export function AppShell() {
               to={para}
               end={fim}
               className={({ isActive }) => `nav-link${isActive ? ' active' : ''}`}
+              // Recolhida, o rotulo nao aparece: a dica do navegador diz o destino.
+              title={recolhida ? rotulo : undefined}
             >
               <Icone />
-              {rotulo}
+              <span className="nav-link-rotulo">{rotulo}</span>
             </NavLink>
           ))}
         </div>
@@ -91,7 +148,12 @@ export function AppShell() {
         <div className="sidebar-footer">
           <p className="sidebar-user">{usuario?.nome}</p>
           <SeletorDeTema />
-          <button type="button" className="sidebar-logout" onClick={() => void sair()}>
+          <button
+            type="button"
+            className="sidebar-logout"
+            onClick={() => void sair()}
+            title={recolhida ? 'Sair' : undefined}
+          >
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
               <path
                 d="M6 14H3.5A1.5 1.5 0 0 1 2 12.5v-9A1.5 1.5 0 0 1 3.5 2H6M10.5 11 14 8l-3.5-3M14 8H6"
@@ -101,7 +163,7 @@ export function AppShell() {
                 strokeLinejoin="round"
               />
             </svg>
-            Sair
+            <span className="sidebar-logout-rotulo">Sair</span>
           </button>
         </div>
       </nav>

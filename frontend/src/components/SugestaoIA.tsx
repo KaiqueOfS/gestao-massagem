@@ -114,7 +114,7 @@ export function SugestaoIA({
             )}
           </button>
           {gerando && (
-            <button type="button" className="btn btn-ghost btn-sm" onClick={cancelar}>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={cancelar} aria-label="Cancelar sugestão da IA">
               Cancelar
             </button>
           )}
