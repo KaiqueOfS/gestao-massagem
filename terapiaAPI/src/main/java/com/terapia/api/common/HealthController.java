@@ -1,6 +1,6 @@
 package com.terapia.api.common;
 
-import com.terapia.api.ia.ClaudeClient;
+import com.terapia.api.ia.IAProvider;
 import java.sql.Connection;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -44,11 +44,11 @@ public class HealthController {
     private static final int TIMEOUT_VALIDACAO_SEGUNDOS = 2;
 
     private final DataSource dataSource;
-    private final ClaudeClient claudeClient;
+    private final IAProvider provedorIa;
 
-    public HealthController(DataSource dataSource, ClaudeClient claudeClient) {
+    public HealthController(DataSource dataSource, IAProvider provedorIa) {
         this.dataSource = dataSource;
-        this.claudeClient = claudeClient;
+        this.provedorIa = provedorIa;
     }
 
     @GetMapping("/api/health")
@@ -56,7 +56,7 @@ public class HealthController {
         boolean bancoOk = bancoResponde();
 
         Map<String, Object> corpo = new LinkedHashMap<>();
-        corpo.put("status", bancoOk ? (claudeClient.degradado() ? "DEGRADED" : "UP") : "DOWN");
+        corpo.put("status", bancoOk ? (provedorIa.degradado() ? "DEGRADED" : "UP") : "DOWN");
         corpo.put("service", "terapia-api");
         corpo.put("banco", bancoOk ? "UP" : "DOWN");
         corpo.put("ia", estadoIa());
@@ -68,10 +68,10 @@ public class HealthController {
     }
 
     private String estadoIa() {
-        if (!claudeClient.configurado()) {
+        if (!provedorIa.configurado()) {
             return "DESLIGADA";
         }
-        return claudeClient.degradado() ? "FALHANDO" : "UP";
+        return provedorIa.degradado() ? "FALHANDO" : "UP";
     }
 
     /**
