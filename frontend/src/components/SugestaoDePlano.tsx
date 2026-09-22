@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { CampoTexto, CampoTextoLongo } from './Campo';
 import { IconeFeito } from './Icones';
 import { EsqueletoSugestao, useStatusIa } from './SugestaoIA';
@@ -48,6 +48,10 @@ export function SugestaoDePlano({
   // Contexto extra da avaliacao: transitorio, nunca gravado no plano.
   const [contexto, setContexto] = useState({ regioes: '', sintomas: '', frequenciaSintomas: '' });
   const idMotivo = useId();
+  // Mesma trava do bloco do prontuario: a sugestao de plano e a chamada mais
+  // longa das duas (teto de tokens maior), entao e justamente aqui que a
+  // terapeuta mais precisa poder desistir sem esperar o servidor.
+  const abortRef = useRef<AbortController | null>(null);
 
   const status = useStatusIa();
 
@@ -64,6 +68,8 @@ export function SugestaoDePlano({
     setErro(null);
     setAvisoDesfazer(null);
     setGerando(true);
+    const controle = new AbortController();
+    abortRef.current = controle;
     try {
       const corpo = {
         ...base,
@@ -71,17 +77,30 @@ export function SugestaoDePlano({
         sintomas: contexto.sintomas.trim() || null,
         frequenciaSintomas: contexto.frequenciaSintomas.trim() || null,
       };
-      const nova = await api.post<SugestaoPlano>('/api/ia/sugestoes/plano', corpo);
+      const nova = await api.post<SugestaoPlano>('/api/ia/sugestoes/plano', corpo, controle.signal);
       setSugestao(nova);
       // Metas vêm todas marcadas: desmarcar o que não serve é menos trabalho
       // que marcar uma a uma.
       setMetasEscolhidas(new Set(nova.metas.map((_, i) => i)));
       setAplicados(new Map());
     } catch (e) {
+      // Cancelamento e escolha da terapeuta, nao falha: sai em silencio.
+      if (controle.signal.aborted) {
+        return;
+      }
       setErro(e instanceof ApiError ? e.message : 'Não foi possível gerar a sugestão. Tente novamente.');
     } finally {
-      setGerando(false);
+      if (abortRef.current === controle) {
+        abortRef.current = null;
+        setGerando(false);
+      }
     }
+  }
+
+  function cancelar() {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setGerando(false);
   }
 
   function aplicar(chave: string, desfazer: Desfazer) {
@@ -119,24 +138,33 @@ export function SugestaoDePlano({
   }
 
   const botaoGerar = (
-    <button
-      type="button"
-      className="btn btn-secondary btn-sm"
-      onClick={() => void gerar()}
-      disabled={gerando || !habilitado}
-      aria-describedby={!habilitado && motivoDesabilitado ? idMotivo : undefined}
-    >
-      {gerando ? (
-        <>
-          <span className="spinner" aria-hidden="true" />
-          Gerando…
-        </>
-      ) : sugestao ? (
-        'Gerar outra'
-      ) : (
-        'Gerar sugestão'
+    <div className="ia-bloco-acoes">
+      <button
+        type="button"
+        className="btn btn-secondary btn-sm"
+        onClick={() => void gerar()}
+        disabled={gerando || !habilitado}
+        aria-describedby={!habilitado && motivoDesabilitado ? idMotivo : undefined}
+      >
+        {gerando ? (
+          <>
+            <span className="spinner" aria-hidden="true" />
+            Gerando…
+          </>
+        ) : sugestao ? (
+          'Gerar outra'
+        ) : (
+          'Gerar sugestão'
+        )}
+      </button>
+      {gerando && (
+        // Nome proprio: o dialogo do plano tem outro "Cancelar", que descarta
+        // o formulario inteiro. Leitor de tela nao pode confundir os dois.
+        <button type="button" className="btn btn-ghost btn-sm" onClick={cancelar} aria-label="Cancelar sugestão da IA">
+          Cancelar
+        </button>
       )}
-    </button>
+    </div>
   );
 
   if (!sugestao) {

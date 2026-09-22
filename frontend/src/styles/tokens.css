@@ -191,6 +191,14 @@
   --radius-pill: 100px;
 
   --sidebar-width: 236px;
+  /* 66px = o dobro do centro atual dos icones (33px): recolhida, eles ficam
+     centralizados sem sair do lugar. */
+  --sidebar-width-recolhida: 66px;
+  /* Recolher/expandir a lateral: curto, sem overshoot. Curva simetrica, e nao
+     so desacelerando: com saida rapida a borda alcancava os rotulos antes de
+     eles terminarem de sumir, e o texto aparecia cortado no meio do fade. */
+  --sidebar-duracao: 280ms;
+  --sidebar-curva: cubic-bezier(0.4, 0, 0.2, 1);
   --topbar-height: 60px;
   --content-max: 1120px;
 

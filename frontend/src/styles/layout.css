@@ -117,6 +117,173 @@
 }
 
 /* ------------------------------------------------------------------------
+   Lateral recolhida (so desktop)
+
+   Uma unica transicao de largura move a coluna e o conteudo juntos (mesmo
+   token, mesma curva): o conteudo acompanha sem salto. Os icones nao se
+   movem — a largura recolhida foi escolhida para que eles ja estejam no
+   centro. So os textos mudam, por opacidade, e o atraso deles depende do
+   sentido:
+     recolher — o texto some logo no inicio, antes de a borda alcanca-lo;
+     expandir — o texto so volta quando a largura ja esta quase no fim.
+   O atraso vive no CSS (transition-delay de cada estado), nao em timers.
+   O texto continua no DOM: recolhido, cada link mantem o nome acessivel.
+   ------------------------------------------------------------------------ */
+
+.sidebar-brand {
+  position: relative;
+}
+
+.sidebar-brand-name,
+.sidebar-brand-sub,
+.nav-link,
+.sidebar-user,
+.seletor-tema,
+.sidebar-logout {
+  white-space: nowrap;
+}
+
+.sidebar-recolher {
+  display: none;
+}
+
+@media (min-width: 861px) {
+  .sidebar {
+    overflow-x: hidden;
+    transition: width var(--sidebar-duracao) var(--sidebar-curva);
+  }
+
+  .app-main {
+    transition: margin-left var(--sidebar-duracao) var(--sidebar-curva);
+  }
+
+  .app-shell-recolhida .sidebar {
+    width: var(--sidebar-width-recolhida);
+  }
+
+  .app-shell-recolhida .app-main {
+    margin-left: var(--sidebar-width-recolhida);
+  }
+
+  /* Ancorado pela direita: enquanto a coluna encolhe, o botao desliza junto
+     com a borda e termina centralizado na largura recolhida. */
+  .sidebar-recolher {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    top: -8px;
+    right: calc((var(--sidebar-width-recolhida) - 36px) / 2);
+    width: 36px;
+    height: 36px;
+    border-radius: var(--radius);
+    color: var(--nav-texto-sutil);
+    transition:
+      background var(--transition),
+      color var(--transition);
+  }
+
+  .sidebar-recolher:hover {
+    background: var(--nav-hover);
+    color: var(--nav-texto);
+  }
+
+  .sidebar-recolher svg {
+    transition: transform var(--sidebar-duracao) var(--sidebar-curva);
+  }
+
+  .app-shell-recolhida .sidebar-recolher svg {
+    transform: rotate(180deg);
+  }
+
+  /* Expandido (e o caminho de volta): texto entra depois da largura. */
+  .sidebar-brand-name,
+  .sidebar-brand-sub,
+  .nav-link-rotulo,
+  .sidebar-user,
+  .seletor-tema-rotulo,
+  .sidebar-logout-rotulo {
+    transition:
+      opacity 150ms ease 160ms,
+      max-height var(--sidebar-duracao) var(--sidebar-curva),
+      margin var(--sidebar-duracao) var(--sidebar-curva);
+  }
+
+  /* Recolhendo: texto sai quase junto com o inicio do movimento. */
+  .app-shell-recolhida .sidebar-brand-name,
+  .app-shell-recolhida .sidebar-brand-sub,
+  .app-shell-recolhida .nav-link-rotulo,
+  .app-shell-recolhida .sidebar-user,
+  .app-shell-recolhida .seletor-tema-rotulo,
+  .app-shell-recolhida .sidebar-logout-rotulo {
+    opacity: 0;
+    transition:
+      opacity 90ms ease-out 30ms,
+      max-height var(--sidebar-duracao) var(--sidebar-curva),
+      margin var(--sidebar-duracao) var(--sidebar-curva);
+  }
+
+  /* Recolhida, marca e nome da usuaria somem de vez em altura — senao ficam
+     faixas vazias acima e abaixo dos icones. A altura anima no mesmo ritmo
+     da largura, entao os icones sobem junto com o fechamento, sem salto. */
+  .sidebar-brand,
+  .sidebar-footer {
+    transition:
+      padding var(--sidebar-duracao) var(--sidebar-curva),
+      margin var(--sidebar-duracao) var(--sidebar-curva);
+  }
+
+  .sidebar-brand-name,
+  .sidebar-brand-sub,
+  .sidebar-user {
+    max-height: 2.5rem;
+  }
+
+  .app-shell-recolhida .sidebar-brand {
+    min-height: 28px;
+    padding-bottom: var(--space-4);
+  }
+
+  .app-shell-recolhida .sidebar-brand-name,
+  .app-shell-recolhida .sidebar-brand-sub,
+  .app-shell-recolhida .sidebar-user {
+    max-height: 0;
+    margin-top: 0;
+    overflow: hidden;
+  }
+
+  /* Rodape no mesmo eixo dos icones da navegacao (centro em 33px): os
+     icones dele tem 15px, entao comecam em 33 - 7.5. */
+  .app-shell-recolhida .sidebar-footer {
+    padding-left: calc(var(--sidebar-width-recolhida) / 2 - 7.5px);
+    padding-right: 0;
+  }
+
+  /* O seletor de tema ocupa 100% da coluna; recolhido, isso seriam 18px de
+     alvo. Com a largura do conteudo, o clique continua valendo na faixa
+     visivel e o excesso fica cortado pela coluna. */
+  .app-shell-recolhida .seletor-tema,
+  .app-shell-recolhida .sidebar-logout {
+    width: max-content;
+  }
+}
+
+/* Menos movimento: a regra global zera a duracao, mas nao os atrasos — sem
+   isto o texto ainda "piscaria" depois de 160ms. */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar,
+  .app-main,
+  .sidebar-recolher svg,
+  .sidebar-brand-name,
+  .sidebar-brand-sub,
+  .nav-link-rotulo,
+  .sidebar-user,
+  .seletor-tema-rotulo,
+  .sidebar-logout-rotulo {
+    transition-delay: 0s !important;
+  }
+}
+
+/* ------------------------------------------------------------------------
    Barra superior (celular e tablet)
    ------------------------------------------------------------------------ */
 

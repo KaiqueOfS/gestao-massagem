@@ -3,6 +3,7 @@ import { CampoTexto, CampoTextoLongo } from '../../components/Campo';
 import { Conteudo, EsqueletoLista, Vazio } from '../../components/Estados';
 import { Modal } from '../../components/Modal';
 import { SugestaoDePlano, type Desfazer } from '../../components/SugestaoDePlano';
+import { useStatusIa } from '../../components/SugestaoIA';
 import { useAvisos } from '../../components/Toast';
 import { ApiError, api } from '../../lib/api';
 import { formatarData } from '../../lib/format';
@@ -42,6 +43,9 @@ export function AbaPlano({ cliente }: { cliente: Cliente }) {
     [cliente.id],
   );
   const { dados, carregando, erro, recarregar } = useRecurso(buscar, [cliente.id]);
+  // Com a IA desligada o assistente nem aparece no editor; prometer a
+  // sugestao aqui mandaria a terapeuta procurar um botao que nao existe.
+  const ia = useStatusIa();
 
   const planos = dados ?? [];
   const vigente = planos[0] ?? null;
@@ -88,7 +92,10 @@ export function AbaPlano({ cliente }: { cliente: Cliente }) {
             !vigente ? (
               <Vazio
                 titulo="Sem plano terapêutico"
-                texto="Registre a queixa, o nível de dor e a conduta prevista para acompanhar a evolução do tratamento. A IA pode sugerir um rascunho, se você quiser."
+                texto={
+                  'Registre a queixa, o nível de dor e a conduta prevista para acompanhar a evolução do tratamento.' +
+                  (ia.disponivel ? ' A IA pode sugerir um rascunho, se você quiser.' : '')
+                }
                 acao={
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => abrirEditor(null)}>
                     Criar plano

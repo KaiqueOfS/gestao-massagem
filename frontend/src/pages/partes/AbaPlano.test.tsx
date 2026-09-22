@@ -180,4 +180,39 @@ describe('AbaPlano com sugestão da IA', () => {
     await waitFor(() => expect(criacoes).toHaveLength(1));
     expect(criacoes[0]).toMatchObject({ frequenciaRecomendada: 'Quinzenal', terapiaIndicada: 'Drenagem', origem: 'MANUAL' });
   });
+
+  it('com a IA disponivel, o plano vazio oferece o rascunho da IA', async () => {
+    render(
+      <ProvedorDeAvisos>
+        <AbaPlano cliente={CLIENTE} />
+      </ProvedorDeAvisos>,
+    );
+
+    expect(await screen.findByText(/a ia pode sugerir um rascunho/i)).toBeInTheDocument();
+  });
+
+  it('com a IA desligada, o plano vazio nao promete uma sugestao que nao vai aparecer', async () => {
+    const fetchPadrao = globalThis.fetch;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) =>
+        new URL(url, 'http://localhost').pathname === '/api/ia/status'
+          ? Promise.resolve(
+              new Response(JSON.stringify({ disponivel: false, motivo: 'Não configurada' }), {
+                status: 200,
+                headers: { 'Content-Type': 'application/json' },
+              }),
+            )
+          : fetchPadrao(url, init),
+      ),
+    );
+    render(
+      <ProvedorDeAvisos>
+        <AbaPlano cliente={CLIENTE} />
+      </ProvedorDeAvisos>,
+    );
+
+    expect(await screen.findByText(/registre a queixa, o nível de dor/i)).toBeInTheDocument();
+    expect(screen.queryByText(/a ia pode sugerir/i)).not.toBeInTheDocument();
+  });
 });
