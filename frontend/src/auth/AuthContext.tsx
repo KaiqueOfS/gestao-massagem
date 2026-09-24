@@ -40,9 +40,12 @@ export function ProvedorDeAutenticacao({ children }: { children: ReactNode }) {
   const sair = useCallback(async () => {
     const sessao = lerSessao();
     try {
-      if (sessao?.refreshToken) {
+      if (sessao) {
         // Revoga no servidor: apagar so o token local deixaria a sessao viva.
-        await api.postPublico('/api/auth/logout', { refreshToken: sessao.refreshToken });
+        // A rota exige o access token — o backend revoga pela identidade
+        // autenticada, nao por um valor do corpo. Chamada autenticada tambem
+        // cobre o token vencido: o cliente HTTP renova e repete uma vez.
+        await api.post('/api/auth/logout');
       }
     } catch {
       // Servidor fora do ar nao pode impedir a terapeuta de sair do sistema.

@@ -25,7 +25,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @TestPropertySource(properties = {
         "app.login.max-tentativas=3",
-        "app.login.bloqueio-minutos=15"
+        "app.login.max-tentativas-por-conta=6",
+        "app.login.bloqueio-minutos=15",
+        // Como no Render: um proxy confiavel a frente, que acrescenta ao fim do
+        // X-Forwarded-For o IP de quem se conectou a ele.
+        "app.login.proxies-confiaveis=1"
 })
 class LoginRateLimitIntegrationTest extends IntegrationTestBase {
 
@@ -42,8 +46,7 @@ class LoginRateLimitIntegrationTest extends IntegrationTestBase {
     void setUp() {
         usuarioRepository.save(new Usuario("Terapeuta Teste", EMAIL, passwordEncoder.encode(SENHA)));
         // O contador vive em memoria e sobrevive entre testes da mesma classe.
-        rateLimiter.registrarSucesso(EMAIL, "127.0.0.1");
-        rateLimiter.registrarSucesso("naoexiste@teste.com", "127.0.0.1");
+        rateLimiter.limparTudo();
     }
 
     @Test
@@ -91,6 +94,60 @@ class LoginRateLimitIntegrationTest extends IntegrationTestBase {
 
         tentarLogin("naoexiste@teste.com", "qualquer")
                 .andExpect(status().isTooManyRequests());
+    }
+
+    /**
+     * O caso da auditoria: o cliente escreve o que quiser no X-Forwarded-For e
+     * o proxy so acrescenta. Trocar o valor forjado a cada tentativa zerava o
+     * contador, porque a chave usava o primeiro elemento da lista.
+     */
+    @Test
+    void xForwardedForForjadoNaoContornaOBloqueio() throws Exception {
+        for (int i = 0; i < 3; i++) {
+            tentarLoginDe("10.0.0." + i + ", 203.0.113.10", EMAIL, "senhaErrada")
+                    .andExpect(status().isUnauthorized());
+        }
+
+        tentarLoginDe("10.0.0.99, 203.0.113.10", EMAIL, "senhaErrada")
+                .andExpect(status().isTooManyRequests());
+        tentarLoginDe("203.0.113.10", EMAIL, SENHA)
+                .andExpect(status().isTooManyRequests());
+    }
+
+    /**
+     * Origem de verdade diferente a cada tentativa (rede distribuida, ou um
+     * proxy mal configurado que torne o IP inconfiavel): o teto por conta
+     * segura, porque nao depende de IP.
+     */
+    @Test
+    void trocarDeOrigemNaoPassaDoTetoDaConta() throws Exception {
+        for (int i = 0; i < 6; i++) {
+            tentarLoginDe("198.51.100." + i, EMAIL, "senhaErrada")
+                    .andExpect(status().isUnauthorized());
+        }
+
+        tentarLoginDe("198.51.100.200", EMAIL, SENHA)
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error").value("MUITAS_TENTATIVAS"));
+    }
+
+    @Test
+    void bloqueioDeUmaContaNaoAfetaOutraNaMesmaOrigem() throws Exception {
+        usuarioRepository.save(new Usuario("Outra Pessoa", "outra@teste.com", passwordEncoder.encode(SENHA)));
+        for (int i = 0; i < 3; i++) {
+            tentarLoginDe("192.0.2.7", EMAIL, "senhaErrada").andExpect(status().isUnauthorized());
+        }
+        tentarLoginDe("192.0.2.7", EMAIL, SENHA).andExpect(status().isTooManyRequests());
+
+        tentarLoginDe("192.0.2.7", "outra@teste.com", SENHA).andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions tentarLoginDe(String xForwardedFor,
+            String email, String senha) throws Exception {
+        return mockMvc.perform(post("/api/auth/login")
+                .header("X-Forwarded-For", xForwardedFor)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("email", email, "senha", senha))));
     }
 
     private org.springframework.test.web.servlet.ResultActions tentarLogin(String email, String senha)

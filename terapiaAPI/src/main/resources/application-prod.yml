@@ -27,6 +27,12 @@ app:
     # Lista de origens separada por virgula. Sem curinga: o access token vai
     # em header, entao nao ha motivo para abrir a API para qualquer dominio.
     allowed-origins: ${CORS_ALLOWED_ORIGINS}
+  login:
+    # Render: um proxy a frente da API, que ACRESCENTA ao fim do
+    # X-Forwarded-For o IP de quem se conectou — e preserva o que o cliente
+    # mandou antes dele. Por isso o IP vem da ultima entrada, nunca da
+    # primeira (ver IpDoCliente).
+    proxies-confiaveis: ${LOGIN_PROXIES_CONFIAVEIS:1}
 
 logging:
   level:

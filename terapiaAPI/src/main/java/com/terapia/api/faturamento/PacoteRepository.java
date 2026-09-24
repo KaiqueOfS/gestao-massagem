@@ -39,6 +39,9 @@ public interface PacoteRepository extends JpaRepository<Pacote, UUID> {
 
     boolean existsByClienteIdAndAtivoTrue(UUID clienteId);
 
+    /** Qualquer pacote, ativo ou encerrado: ambos sao historico financeiro. */
+    boolean existsByClienteId(UUID clienteId);
+
     long countByAtivoTrue();
 
     @Query("SELECT count(p) > 0 FROM Pacote p WHERE p.cliente.id = :clienteId AND p.ativo = true AND p.id <> :ignorarId")

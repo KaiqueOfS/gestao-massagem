@@ -141,6 +141,9 @@ com `VITE_API_URL` num arquivo `.env` — veja `.env.example`).
 
 ### Backend
 
+`terapiaAPI/.env.example` lista as variáveis de produção, sem valores — é uma
+lista de conferência para o painel do Render; a API não lê arquivo `.env`.
+
 | Variável                   | Padrão                        | Para que serve |
 | -------------------------- | ----------------------------- | -------------- |
 | `DB_HOST` / `DB_PORT`      | `localhost` / `5433`          | Postgres |
@@ -152,7 +155,9 @@ com `VITE_API_URL` num arquivo `.env` — veja `.env.example`).
 | `JWT_REFRESH_EXPIRATION_MS`| `604800000` (7 dias)          | Validade do refresh token |
 | `CORS_ALLOWED_ORIGINS`     | `http://localhost:5173`       | Origens liberadas, separadas por vírgula |
 | `LOGIN_MAX_TENTATIVAS`     | `5`                           | Tentativas antes do bloqueio |
+| `LOGIN_MAX_TENTATIVAS_POR_CONTA` | `20`                    | Tentativas por e-mail, de qualquer origem, antes do bloqueio |
 | `LOGIN_BLOQUEIO_MINUTOS`   | `15`                          | Duração do bloqueio |
+| `LOGIN_PROXIES_CONFIAVEIS` | `0` (dev) / `1` (`prod`)      | Proxies à frente da API. Define de onde sai o IP do cliente no `X-Forwarded-For` |
 | `ADMIN_BOOTSTRAP_EMAIL`    | vazio                         | Conta inicial (só na primeira execução) |
 | `ADMIN_BOOTSTRAP_PASSWORD` | vazio                         | Senha inicial (só na primeira execução) |
 | `ADMIN_BOOTSTRAP_NOME`     | `Terapeuta`                   | Nome da conta inicial |
@@ -223,9 +228,18 @@ São testes de integração de verdade: sobem o contexto Spring e batem na API v
 MockMvc contra Postgres real. Rodam no banco **`terapia_test`**, nunca no banco
 de desenvolvimento — as suites limpam tabelas entre casos.
 
-Cobertura por área: autenticação e bloqueio por tentativas, clientes, agenda
-(inclusive conflito de horário por sobreposição), prontuário, plano
-terapêutico, faturamento, dashboard e indisponibilidade da IA.
+Cobertura por área: autenticação e bloqueio por tentativas (inclusive
+`X-Forwarded-For` forjado e tentativas simultâneas), clientes (inclusive
+exclusão com histórico), agenda (inclusive conflito de horário por
+sobreposição), prontuário, plano terapêutico, faturamento, dashboard, fuso
+horário e indisponibilidade da IA.
+
+O resultado não pode depender do fuso da máquina. Para conferir, rode a suíte
+com a JVM em outro fuso — o comportamento de negócio continua o de São Paulo:
+
+```bash
+./mvnw test -DargLine=-Duser.timezone=UTC
+```
 
 ### Frontend
 
@@ -291,8 +305,18 @@ aritmética que o JPQL não expressa de forma portável — e um dia tem poucas
 sessões.
 
 **Cliente com histórico não é excluído, é inativado.** `DELETE /api/clientes/{id}`
-remove de fato só quem não tem nenhum agendamento; com histórico, inativa. A
-resposta diz qual das duas aconteceu, para a interface dar o retorno correto.
+remove de fato só quem não tem histórico; com histórico, inativa. Histórico é
+qualquer agendamento (e, por ele, prontuário e lançamento), plano terapêutico
+ou pacote. A resposta diz qual das duas aconteceu, para a interface dar o
+retorno correto.
+
+**"Hoje" e "agora" são de São Paulo, não do servidor.** Datas e horas do
+domínio são locais (`DATE`/`TIME`/`TIMESTAMP` sem fuso): "sessão às 14h" é 14h
+no fuso da terapeuta. A aplicação fixa `America/Sao_Paulo` como fuso da JVM ao
+subir (`TerapiaApiApplication`), e não por variável de ambiente, para valer igual
+no jar, no Docker, no `spring-boot:run` e nos testes. Sem isso, no Render (JVM
+em UTC, 3h à frente) um horário daqui a 1h era recusado como "no passado" e o
+dashboard virava o dia às 21h.
 
 **O lançamento guarda a data da sessão, não a da inserção.** Um lançamento
 registrado com atraso pertence ao mês do atendimento. `created_at` continua
@@ -463,12 +487,37 @@ logout revogaria só o refresh token e o access token continuaria valendo por
 até 15 minutos. Ambas as brechas foram encontradas em auditoria e estão
 cobertas por teste (`SessaoIntegrationTest`).
 
+**Logout.** `POST /api/auth/logout` exige o access token e revoga pela
+identidade autenticada: todos os refresh tokens da conta são revogados e todo
+access token emitido antes do logout deixa de valer. O botão "Sair" chama a
+rota autenticada — se o access token já venceu, o cliente HTTP renova uma vez e
+repete — e limpa a sessão local mesmo que o servidor esteja fora do ar. Uma
+auditoria encontrou o frontend chamando a rota sem o token: o servidor
+respondia 401, o erro era engolido e a sessão seguia renovável. O contrato está
+coberto dos dois lados (`LogoutIntegrationTest` e `App.test.tsx`).
+
 **Enumeração de usuário.** E-mail inexistente e senha errada devolvem a mesma
 mensagem e o mesmo status.
 
-**Força bruta.** Após 5 tentativas malsucedidas do mesmo e-mail + IP, novas
-tentativas recebem 429 por 15 minutos. A chave combina e-mail e IP: só o
-e-mail permitiria trancar a conta de fora; só o IP não cobriria o caso real.
+**Força bruta.** Dois tetos na mesma janela de 15 minutos, com resposta 429:
+
+- 5 tentativas por e-mail + IP — o bloqueio fino, que não tranca a terapeuta
+  quando o erro vem de outro lugar;
+- 20 tentativas por e-mail, de qualquer origem — o teto que não depende de IP
+  e segura quem troca de origem a cada tentativa. O custo é conhecido: estourado
+  esse teto, a própria terapeuta espera a janela passar.
+
+Cada tentativa é reservada antes de a senha ser conferida, numa operação
+atômica: requisições em paralelo não passam do teto enquanto o BCrypt roda.
+Falha de infraestrutura (banco fora do ar) devolve a reserva e não conta como
+senha errada.
+
+O IP vem do `X-Forwarded-For` contado **a partir do fim**
+(`LOGIN_PROXIES_CONFIAVEIS`, ver `IpDoCliente`). O proxy do Render acrescenta o
+IP de quem se conectou ao fim da lista e preserva o que o cliente mandou antes;
+por isso o primeiro elemento — usado até a auditoria — era justamente o único
+que o atacante controla, e trocá-lo a cada tentativa zerava o bloqueio. Sem
+proxy declarado (desenvolvimento), o header é ignorado e vale o IP da conexão.
 
 **Autorização.** `anyRequest().authenticated()` — toda rota fora de
 `/api/health` e `/api/auth/**` exige token válido. Não há papéis porque há uma
@@ -487,7 +536,7 @@ em `never`; erros inesperados viram `500 ERRO_INTERNO` com mensagem genérica, e
 o detalhe fica no log do servidor.
 
 **Segredos.** Nenhuma chave no código. `.env` está no `.gitignore` dos dois
-projetos. `JWT_SECRET` e `ANTHROPIC_API_KEY` vêm do ambiente; os valores padrão
+projetos. `JWT_SECRET`, `ANTHROPIC_API_KEY` e `GROQ_API_KEY` vêm do ambiente; os valores padrão
 do `application.yml` servem apenas para desenvolvimento local e estão marcados
 como tal.
 
@@ -739,6 +788,14 @@ curl https://<sua-api>/api/health
 Deve responder `{"status":"UP", ...}`. Em seguida, faça login pela interface e
 confirme que o dashboard carrega.
 
+Confira também que o bloqueio de login enxerga o IP real: de uma rede
+conhecida, erre a senha 6 vezes seguidas. A 6ª resposta deve ser 429, e o log
+do Render deve mostrar `Login bloqueado temporariamente ... (origem <seu IP
+público>)`. Se aparecer um IP interno ou de CDN no lugar do seu, a cadeia de
+proxies não é a esperada: ajuste `LOGIN_PROXIES_CONFIAVEIS` (o teto por conta
+continua protegendo enquanto isso). Espere 15 minutos, ou reinicie o serviço,
+antes de entrar.
+
 ## Limitações conhecidas
 
 - **Uma única usuária, sem modelo de posse.** Não há cadastro público, papéis
@@ -750,6 +807,15 @@ confirme que o dashboard carrega.
 - **Bloqueio de login em memória.** O contador vive no processo: reiniciar a
   aplicação zera os bloqueios, e várias instâncias não compartilham estado.
   Suficiente para uma instância e uma usuária; exigiria Redis num cenário maior.
+- **O teto por conta pode ser usado para trancar a terapeuta.** Quem souber o
+  e-mail consegue, errando a senha 20 vezes de origens diferentes, impedir o
+  login dela por 15 minutos. É a troca consciente por não permitir tentativas
+  ilimitadas contra a única conta do sistema.
+- **O IP do cliente depende de a cadeia de proxies ser a declarada.** O Render
+  não documenta com garantia quantos saltos acrescenta ao `X-Forwarded-For`; o
+  padrão `LOGIN_PROXIES_CONFIAVEIS=1` precisa ser conferido após o deploy (ver
+  "Verificação pós-deploy"). Errado, o bloqueio fino por IP perde precisão; o
+  teto por conta não é afetado.
 - **Teto de chamadas da IA em memória.** Mesma limitação, mesmo motivo.
 - **Tokens em `localStorage`.** Não há backend de sessão por cookie. Mitigado
   pelo access token curto, pelo refresh revogável e pela invalidação de token

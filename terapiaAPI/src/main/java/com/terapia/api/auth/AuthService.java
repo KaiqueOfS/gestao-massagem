@@ -24,8 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
  *   e um novo par (access + refresh) e emitido. O token anterior nao serve
  *   mais, mesmo que ainda esteja dentro do prazo de expiracao.
  * - Logout revoga todos os refresh tokens ativos da usuario.
- * - Tentativas malsucedidas sao contadas pelo LoginRateLimiter: apos o limite,
- *   novas tentativas daquele email+IP sao recusadas por alguns minutos.
+ * - Tentativas sao contadas pelo LoginRateLimiter: apos o limite, novas
+ *   tentativas daquele email+IP — ou daquele email, de qualquer origem — sao
+ *   recusadas por alguns minutos.
  */
 @Service
 public class AuthService {
@@ -52,12 +53,22 @@ public class AuthService {
 
     @Transactional
     public LoginResponse login(LoginRequest request, String ip) {
-        rateLimiter.verificar(request.email(), ip);
+        // Reserva antes de conferir: a tentativa conta mesmo com outras em
+        // andamento em paralelo (ver LoginRateLimiter).
+        rateLimiter.registrarTentativa(request.email(), ip);
 
-        Usuario usuario = usuarioRepository.findByEmail(request.email()).orElse(null);
+        Usuario usuario;
+        try {
+            usuario = usuarioRepository.findByEmail(request.email())
+                    .filter(u -> passwordEncoder.matches(request.senha(), u.getSenhaHash()))
+                    .orElse(null);
+        } catch (RuntimeException falhaDeInfraestrutura) {
+            rateLimiter.desfazerTentativa(request.email(), ip);
+            throw falhaDeInfraestrutura;
+        }
 
-        if (usuario == null || !passwordEncoder.matches(request.senha(), usuario.getSenhaHash())) {
-            rateLimiter.registrarFalha(request.email(), ip);
+        if (usuario == null) {
+            // A reserva fica: e ela que conta como tentativa malsucedida.
             throw new CredenciaisInvalidasException(MSG_CREDENCIAIS_INVALIDAS);
         }
 
