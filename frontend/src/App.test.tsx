@@ -275,3 +275,120 @@ describe('navegacao e autenticacao', () => {
     expect(screen.getByRole('button', { name: 'Expandir menu lateral' })).toBeInTheDocument();
   });
 });
+
+/**
+ * Contrato do logout com o backend: POST /api/auth/logout exige o access
+ * token (SecurityConfig). A auditoria encontrou o frontend chamando a rota
+ * como publica, sem Authorization — o servidor respondia 401, o erro era
+ * engolido e a sessao seguia renovavel por ate 7 dias depois de "Sair".
+ */
+describe('logout', () => {
+  interface Chamada {
+    caminho: string;
+    metodo: string;
+    autorizacao: string | undefined;
+  }
+
+  const DASHBOARD_VAZIO = {
+    hoje: '2026-08-15',
+    sessoesDeHoje: [],
+    proximosAtendimentos: [],
+    clientesAtivos: 0,
+    sessoesConcluidasNaSemana: 0,
+    sessoesAgendadasNaSemana: 0,
+    prontuariosPendentes: 0,
+    sessoesSemProntuario: [],
+  };
+
+  let chamadas: Chamada[];
+
+  function json(corpo: unknown, status = 200) {
+    return new Response(JSON.stringify(corpo), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
+  function simularServidor(logout: (chamada: Chamada) => Response | Promise<Response>) {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        const chamada: Chamada = {
+          caminho: new URL(url, 'http://localhost').pathname,
+          metodo: init?.method ?? 'GET',
+          autorizacao: headers.Authorization,
+        };
+        chamadas.push(chamada);
+        if (chamada.caminho === '/api/dashboard') return json(DASHBOARD_VAZIO);
+        if (chamada.caminho === '/api/auth/logout') return logout(chamada);
+        if (chamada.caminho === '/api/auth/refresh') {
+          return json({ accessToken: 'token-renovado', refreshToken: 'refresh-renovado' });
+        }
+        return json({ message: 'nao mapeado' }, 404);
+      }),
+    );
+  }
+
+  async function sairDoDashboard() {
+    localStorage.setItem(
+      'terapia.sessao',
+      JSON.stringify({ accessToken: 'token', refreshToken: 'refresh', nome: 'Ana', email: 'e@e.com' }),
+    );
+    render(
+      <MemoryRouter initialEntries={['/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <App />
+      </MemoryRouter>,
+    );
+    const usuario = userEvent.setup();
+    await usuario.click(await screen.findByRole('button', { name: /sair/i }));
+    expect(await screen.findByRole('heading', { name: /entrar na sua conta/i })).toBeInTheDocument();
+  }
+
+  const logouts = () => chamadas.filter((c) => c.caminho === '/api/auth/logout');
+
+  beforeEach(() => {
+    chamadas = [];
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it('revoga a sessao no servidor enviando o access token', async () => {
+    simularServidor(() => new Response(null, { status: 204 }));
+
+    await sairDoDashboard();
+
+    expect(logouts()).toEqual([
+      { caminho: '/api/auth/logout', metodo: 'POST', autorizacao: 'Bearer token' },
+    ]);
+    expect(localStorage.getItem('terapia.sessao')).toBeNull();
+  });
+
+  it('com o access token vencido, renova e entao revoga com o token novo', async () => {
+    simularServidor((chamada) =>
+      chamada.autorizacao === 'Bearer token-renovado'
+        ? new Response(null, { status: 204 })
+        : json({ error: 'NAO_AUTENTICADO' }, 401),
+    );
+
+    await sairDoDashboard();
+
+    expect(logouts().map((c) => c.autorizacao)).toEqual(['Bearer token', 'Bearer token-renovado']);
+    expect(localStorage.getItem('terapia.sessao')).toBeNull();
+  });
+
+  it('servidor fora do ar nao impede de sair: a sessao local e encerrada', async () => {
+    simularServidor(() => {
+      throw new TypeError('Failed to fetch');
+    });
+
+    await sairDoDashboard();
+
+    expect(logouts()).toHaveLength(1);
+    expect(localStorage.getItem('terapia.sessao')).toBeNull();
+  });
+});

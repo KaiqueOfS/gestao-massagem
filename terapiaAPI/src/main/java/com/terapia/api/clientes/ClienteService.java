@@ -7,6 +7,8 @@ import com.terapia.api.clientes.dto.ClienteResponse;
 import com.terapia.api.clientes.dto.ClienteResumoResponse;
 import com.terapia.api.common.exception.RecursoNaoEncontradoException;
 import com.terapia.api.common.exception.RegraDeNegocioException;
+import com.terapia.api.faturamento.PacoteRepository;
+import com.terapia.api.planos.PlanoTerapeuticoRepository;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -17,11 +19,17 @@ public class ClienteService {
 
     private final ClienteRepository clienteRepository;
     private final AgendamentoRepository agendamentoRepository;
+    private final PlanoTerapeuticoRepository planoRepository;
+    private final PacoteRepository pacoteRepository;
 
     public ClienteService(ClienteRepository clienteRepository,
-            AgendamentoRepository agendamentoRepository) {
+            AgendamentoRepository agendamentoRepository,
+            PlanoTerapeuticoRepository planoRepository,
+            PacoteRepository pacoteRepository) {
         this.clienteRepository = clienteRepository;
         this.agendamentoRepository = agendamentoRepository;
+        this.planoRepository = planoRepository;
+        this.pacoteRepository = pacoteRepository;
     }
 
     @Transactional(readOnly = true)
@@ -100,20 +108,31 @@ public class ClienteService {
 
     /**
      * Exclusao fisica so e permitida enquanto o cliente nao tem historico
-     * clinico nem financeiro. Com qualquer agendamento registrado, apagar
-     * significaria perder prontuario e lancamentos por cascata — nesse caso
-     * a operacao vira inativacao, que e reversivel.
+     * clinico nem financeiro. Historico e qualquer agendamento (e, por ele,
+     * prontuario e lancamento), plano terapeutico ou pacote: apagar o cliente
+     * perderia esse registro — nesse caso a operacao vira inativacao, que e
+     * reversivel.
+     *
+     * Antes so agendamentos contavam: um cliente com plano ou pacote, mas sem
+     * sessao, caia no DELETE e a chave estrangeira recusava com um 409
+     * generico que nao dizia o que fazer.
      */
     @Transactional
     public ResultadoExclusao excluir(UUID id) {
         Cliente cliente = buscarEntidade(id);
 
-        if (agendamentoRepository.existsByClienteId(id)) {
+        if (temHistorico(id)) {
             cliente.inativar();
             return ResultadoExclusao.INATIVADO;
         }
         clienteRepository.delete(cliente);
         return ResultadoExclusao.EXCLUIDO;
+    }
+
+    private boolean temHistorico(UUID clienteId) {
+        return agendamentoRepository.existsByClienteId(clienteId)
+                || planoRepository.existsByClienteId(clienteId)
+                || pacoteRepository.existsByClienteId(clienteId);
     }
 
     public enum ResultadoExclusao { EXCLUIDO, INATIVADO }

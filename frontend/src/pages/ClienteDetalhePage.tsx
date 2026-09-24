@@ -268,8 +268,8 @@ export function ClienteDetalhePage() {
         aberto={confirmandoExclusao}
         titulo="Excluir cliente"
         mensagem={
-          `Excluir ${cliente.nome}? Se houver sessões registradas, o cadastro será inativado em vez ` +
-          'de excluído, para preservar prontuários e cobranças.'
+          `Excluir ${cliente.nome}? Se houver histórico (sessões, planos ou pacotes), o cadastro ` +
+          'será inativado em vez de excluído, para preservar esse registro.'
         }
         rotuloConfirmar="Excluir"
         processando={processando}

@@ -50,9 +50,15 @@ app:
     # sobrescrivel via variavel de ambiente para incluir o dominio da Vercel.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   login:
-    # Bloqueio temporario por email+IP apos tentativas malsucedidas.
+    # Bloqueio temporario apos tentativas malsucedidas: por email+IP e, com
+    # teto maior, por email de qualquer origem (ver LoginRateLimiter).
     max-tentativas: ${LOGIN_MAX_TENTATIVAS:5}
+    max-tentativas-por-conta: ${LOGIN_MAX_TENTATIVAS_POR_CONTA:20}
     bloqueio-minutos: ${LOGIN_BLOQUEIO_MINUTOS:15}
+    # Quantos proxies confiaveis ficam a frente da API. 0 = nenhum: vale o IP
+    # da conexao e o X-Forwarded-For e ignorado (desenvolvimento). Em producao
+    # o application-prod.yml usa 1 (Render). Ver IpDoCliente.
+    proxies-confiaveis: ${LOGIN_PROXIES_CONFIAVEIS:0}
 
 ia:
   # Qual provedor atende as sugestoes: anthropic (padrao) ou groq.

@@ -18,14 +18,16 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final IpDoCliente ipDoCliente;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, IpDoCliente ipDoCliente) {
         this.authService = authService;
+        this.ipDoCliente = ipDoCliente;
     }
 
     @PostMapping("/login")
     public LoginResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest http) {
-        return authService.login(request, ipDe(http));
+        return authService.login(request, ipDoCliente.de(http));
     }
 
     @PostMapping("/refresh")
@@ -46,17 +48,5 @@ public class AuthController {
     public ResponseEntity<Void> logout(Authentication autenticacao) {
         authService.logout(autenticacao.getName());
         return ResponseEntity.noContent().build();
-    }
-
-    /**
-     * Atras de um proxy (Render) o IP real chega em X-Forwarded-For;
-     * o primeiro elemento da lista e o cliente original.
-     */
-    private String ipDe(HttpServletRequest http) {
-        String encaminhado = http.getHeader("X-Forwarded-For");
-        if (encaminhado != null && !encaminhado.isBlank()) {
-            return encaminhado.split(",")[0].trim();
-        }
-        return http.getRemoteAddr();
     }
 }

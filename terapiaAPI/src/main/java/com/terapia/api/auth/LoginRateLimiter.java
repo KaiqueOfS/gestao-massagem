@@ -1,88 +1,167 @@
 package com.terapia.api.auth;
 
 import com.terapia.api.common.exception.MuitasTentativasException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 /**
- * Bloqueio temporario apos tentativas de login malsucedidas.
+ * Bloqueio temporario de login por excesso de tentativas.
  *
- * O sistema tem uma unica usuaria e roda em uma unica instancia, entao o
- * contador vive em memoria: nao ha necessidade de tabela nem de Redis, e
+ * O sistema tem uma unica usuaria e roda em uma unica instancia, entao os
+ * contadores vivem em memoria: nao ha necessidade de tabela nem de Redis, e
  * reiniciar a aplicacao limpar os contadores e um efeito aceitavel.
  *
- * A chave e o email tentado combinado com o IP de origem — bloquear apenas
- * por email permitiria que um atacante trancasse a conta da terapeuta de
- * fora (negacao de servico); bloquear apenas por IP nao segura ataques
- * distribuidos. As duas juntas cobrem o caso realista.
+ * Dois tetos, contados na mesma janela:
+ *
+ * - Por e-mail + IP (padrao 5). O bloqueio fino: quem erra a senha muitas
+ *   vezes a partir de um lugar espera, sem trancar a terapeuta que entra de
+ *   outro lugar.
+ *
+ * - Por e-mail, de qualquer origem (padrao 20). O teto que nao depende de IP.
+ *   IP e sinal fraco — pode vir de rede distribuida, ou de um proxy
+ *   configurado errado — e sem este teto quem trocasse de origem teria
+ *   tentativas ilimitadas contra a unica conta do sistema, que guarda dado de
+ *   saude. O custo e conhecido: estourado este teto, a propria terapeuta fica
+ *   sem entrar ate a janela passar. Para um sistema de uma pessoa, com
+ *   prontuario, sigilo pesa mais que 15 minutos de espera.
+ *
+ * Cada tentativa e RESERVADA antes de a senha ser conferida, numa operacao
+ * atomica por chave. Contar so depois da falha deixava uma janela: requisicoes
+ * em paralelo passavam todas pela verificacao enquanto o BCrypt ainda rodava,
+ * e o teto de 5 virava o numero de requisicoes simultaneas. Login bem-sucedido
+ * devolve a reserva — acertar a senha nao conta como tentativa suspeita.
  */
 @Component
 public class LoginRateLimiter {
 
-    private final int maxTentativas;
+    private static final Logger log = LoggerFactory.getLogger(LoginRateLimiter.class);
+
+    private final int maxPorOrigem;
+    private final int maxPorConta;
     private final Duration janela;
-    private final Map<String, Tentativas> registros = new ConcurrentHashMap<>();
+    private final Clock relogio;
+    private final Map<String, Tentativas> porOrigem = new ConcurrentHashMap<>();
+    private final Map<String, Tentativas> porConta = new ConcurrentHashMap<>();
 
+    @Autowired
     public LoginRateLimiter(
-            @Value("${app.login.max-tentativas:5}") int maxTentativas,
+            @Value("${app.login.max-tentativas:5}") int maxPorOrigem,
+            @Value("${app.login.max-tentativas-por-conta:20}") int maxPorConta,
             @Value("${app.login.bloqueio-minutos:15}") int bloqueioMinutos) {
-        this.maxTentativas = maxTentativas;
+        this(maxPorOrigem, maxPorConta, bloqueioMinutos, Clock.systemUTC());
+    }
+
+    LoginRateLimiter(int maxPorOrigem, int maxPorConta, int bloqueioMinutos, Clock relogio) {
+        this.maxPorOrigem = maxPorOrigem;
+        this.maxPorConta = maxPorConta;
         this.janela = Duration.ofMinutes(bloqueioMinutos);
+        this.relogio = relogio;
     }
 
-    /** Lanca MuitasTentativasException se a chave estiver bloqueada no momento. */
-    public void verificar(String email, String ip) {
-        Tentativas t = registros.get(chave(email, ip));
-        if (t == null) {
-            return;
-        }
-        if (t.expirou(janela)) {
-            registros.remove(chave(email, ip));
-            return;
-        }
-        if (t.contador.get() >= maxTentativas) {
-            long minutosRestantes = Math.max(1,
-                    janela.minus(Duration.between(t.primeiraFalha, Instant.now())).toMinutes() + 1);
-            throw new MuitasTentativasException(
-                    "Muitas tentativas de login. Tente novamente em " + minutosRestantes + " minuto(s).");
+    /**
+     * Reserva uma tentativa de login. Lanca MuitasTentativasException, sem
+     * consumir nada, se o e-mail ou o par e-mail+IP ja estiver no teto.
+     */
+    public void registrarTentativa(String email, String ip) {
+        String conta = conta(email);
+        Instant agora = relogio.instant();
+        limparExpirados(agora);
+
+        reservar(porConta, conta, maxPorConta, agora, ip);
+        try {
+            reservar(porOrigem, origem(conta, ip), maxPorOrigem, agora, ip);
+        } catch (MuitasTentativasException e) {
+            // Recusada pela origem: a tentativa nao aconteceu, entao tambem
+            // nao pode pesar no teto da conta.
+            liberar(porConta, conta);
+            throw e;
         }
     }
 
-    public void registrarFalha(String email, String ip) {
-        registros.compute(chave(email, ip), (k, atual) -> {
-            if (atual == null || atual.expirou(janela)) {
-                return new Tentativas();
+    /**
+     * A tentativa nao chegou a conferir a senha (banco fora do ar, por
+     * exemplo): devolve as duas reservas. Falha de infraestrutura nao pode
+     * bloquear a terapeuta como se ela tivesse errado a senha.
+     */
+    public void desfazerTentativa(String email, String ip) {
+        String conta = conta(email);
+        liberar(porOrigem, origem(conta, ip));
+        liberar(porConta, conta);
+    }
+
+    /** Login correto: zera a origem e devolve a reserva feita na conta. */
+    public void registrarSucesso(String email, String ip) {
+        String conta = conta(email);
+        porOrigem.remove(origem(conta, ip));
+        liberar(porConta, conta);
+    }
+
+    /** Apenas para testes: os contadores sobrevivem entre casos do mesmo contexto. */
+    void limparTudo() {
+        porOrigem.clear();
+        porConta.clear();
+    }
+
+    private void reservar(Map<String, Tentativas> mapa, String chave, int limite, Instant agora, String ip) {
+        mapa.compute(chave, (k, atual) -> {
+            if (atual == null || atual.expirou(janela, agora)) {
+                return new Tentativas(agora);
             }
-            atual.contador.incrementAndGet();
+            if (atual.quantidade >= limite) {
+                // O e-mail nao vai para o log: IP basta para diagnosticar (e
+                // para conferir, apos o deploy, que o proxy entrega o IP real).
+                log.warn("Login bloqueado temporariamente por excesso de tentativas (origem {}).", ip);
+                throw new MuitasTentativasException(
+                        "Muitas tentativas de login. Tente novamente em "
+                        + minutosRestantes(atual, agora) + " minuto(s).");
+            }
+            atual.quantidade++;
             return atual;
         });
-        limparExpirados();
     }
 
-    public void registrarSucesso(String email, String ip) {
-        registros.remove(chave(email, ip));
+    private void liberar(Map<String, Tentativas> mapa, String chave) {
+        mapa.computeIfPresent(chave, (k, atual) -> --atual.quantidade <= 0 ? null : atual);
     }
 
-    private String chave(String email, String ip) {
-        return (email == null ? "" : email.toLowerCase()) + "|" + (ip == null ? "" : ip);
+    private long minutosRestantes(Tentativas t, Instant agora) {
+        long segundos = janela.minus(Duration.between(t.inicio, agora)).toSeconds();
+        return Math.max(1, (segundos + 59) / 60);
     }
 
-    /** Evita que o mapa cresca indefinidamente com chaves de tentativas antigas. */
-    private void limparExpirados() {
-        registros.entrySet().removeIf(e -> e.getValue().expirou(janela));
+    private void limparExpirados(Instant agora) {
+        porOrigem.entrySet().removeIf(e -> e.getValue().expirou(janela, agora));
+        porConta.entrySet().removeIf(e -> e.getValue().expirou(janela, agora));
     }
 
+    private static String conta(String email) {
+        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static String origem(String conta, String ip) {
+        return conta + "|" + (ip == null ? "" : ip);
+    }
+
+    /** Mutada apenas dentro de compute/computeIfPresent, que sao atomicos por chave. */
     private static final class Tentativas {
-        private final Instant primeiraFalha = Instant.now();
-        private final AtomicInteger contador = new AtomicInteger(1);
+        private final Instant inicio;
+        private int quantidade = 1;
 
-        private boolean expirou(Duration janela) {
-            return Duration.between(primeiraFalha, Instant.now()).compareTo(janela) > 0;
+        private Tentativas(Instant inicio) {
+            this.inicio = inicio;
+        }
+
+        private boolean expirou(Duration janela, Instant agora) {
+            return Duration.between(inicio, agora).compareTo(janela) > 0;
         }
     }
 }

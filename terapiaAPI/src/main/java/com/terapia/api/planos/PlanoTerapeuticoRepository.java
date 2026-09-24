@@ -27,4 +27,6 @@ public interface PlanoTerapeuticoRepository extends JpaRepository<PlanoTerapeuti
              ORDER BY p.createdAt DESC
             """)
     List<PlanoTerapeutico> findVigente(@Param("clienteId") UUID clienteId, Pageable pageable);
+
+    boolean existsByClienteId(UUID clienteId);
 }

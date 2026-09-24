@@ -25,6 +25,7 @@ app:
     # Limite alto nos testes: varios casos fazem login errado de proposito e
     # nao devem esbarrar no bloqueio uns dos outros.
     max-tentativas: 50
+    max-tentativas-por-conta: 500
     bloqueio-minutos: 1
 
 ia:

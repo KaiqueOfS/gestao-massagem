@@ -71,8 +71,16 @@ class FalhaDeInfraestruturaTest extends IntegrationTestBase {
     @Test
     void tokenAdulteradoContinua401() throws Exception {
         String token = login();
-        String adulterado = token.substring(0, token.length() - 1)
-                + (token.endsWith("A") ? "B" : "A");
+        // Altera o PRIMEIRO caractere da assinatura, nao o ultimo. A assinatura
+        // HS256 tem 32 bytes = 43 caracteres base64url, e os 2 bits baixos do
+        // ultimo caractere sao descartados na decodificacao: trocar um "B" final
+        // por "A" gerava os mesmos bytes, a assinatura continuava valida e o
+        // teste falhava em ~5% das execucoes.
+        int inicioAssinatura = token.lastIndexOf('.') + 1;
+        char original = token.charAt(inicioAssinatura);
+        String adulterado = token.substring(0, inicioAssinatura)
+                + (original == 'A' ? 'B' : 'A')
+                + token.substring(inicioAssinatura + 1);
 
         mockMvc.perform(get("/api/clientes").header("Authorization", "Bearer " + adulterado))
                 .andExpect(status().isUnauthorized());
