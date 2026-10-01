@@ -21,13 +21,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * - /api/health : publica (health check do Render)
+ * - /api/health : publica (verificacao manual; consulta o banco)
+ * - /api/ping   : publica (keep-alive e health check do Render; nao toca no banco)
  * - /api/auth/** : publica (login, refresh, logout)
  * - todo o resto : exige JWT valido
  *
  * Sem roles: a terapeuta e a unica usuaria e tem acesso total a tudo.
  * CORS configurado a partir de app.cors.allowed-origins (sobrescrito em
- * producao com o dominio da Vercel).
+ * producao com o dominio do frontend no Render).
  */
 @Configuration
 public class SecurityConfig {
@@ -48,7 +49,7 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(entryPoint))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/health").permitAll()
+                        .requestMatchers("/api/health", "/api/ping").permitAll()
                         // Apenas login e refresh sao publicos. O logout precisa
                         // saber QUEM esta saindo: derivar a identidade so do
                         // refresh token fazia o logout devolver 204 sem revogar

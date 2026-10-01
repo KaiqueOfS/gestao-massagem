@@ -47,7 +47,8 @@ jwt:
 app:
   cors:
     # Porta padrao do Vite em desenvolvimento. Lista separada por virgula,
-    # sobrescrivel via variavel de ambiente para incluir o dominio da Vercel.
+    # sobrescrivel via variavel de ambiente para incluir o dominio do frontend
+    # no Render.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   login:
     # Bloqueio temporario apos tentativas malsucedidas: por email+IP e, com
