@@ -394,7 +394,7 @@ interface continua compacta. As regras ficam no fim de `components.css` e
 ## API
 
 Todas as rotas exigem `Authorization: Bearer <accessToken>`, exceto
-`/api/health` e `/api/auth/**`.
+`/api/health`, `/api/ping` e `/api/auth/**`.
 
 ### Autenticação
 
@@ -520,7 +520,7 @@ que o atacante controla, e trocá-lo a cada tentativa zerava o bloqueio. Sem
 proxy declarado (desenvolvimento), o header é ignorado e vale o IP da conexão.
 
 **Autorização.** `anyRequest().authenticated()` — toda rota fora de
-`/api/health` e `/api/auth/**` exige token válido. Não há papéis porque há uma
+`/api/health`, `/api/ping` e `/api/auth/**` exige token válido. Não há papéis porque há uma
 única usuária com acesso total. Os testes de cada módulo verificam que as
 rotas respondem 401 sem token.
 
@@ -661,30 +661,56 @@ campo vazio silencioso. JSON irrecuperável vira 503 com mensagem acionável.
 
 ## Deploy
 
-Frontend na **Vercel**, API no **Render** (Docker), banco no **Neon**
-(PostgreSQL gerenciado) e IA pelo **Groq**. Nada de deploy está automatizado
+Frontend no **Render** (Static Site), API no **Render** (Web Service Docker),
+banco no **Neon** (PostgreSQL gerenciado) e IA pelo **Groq** — todos no plano
+gratuito. Nada de deploy está automatizado
 neste repositório — publicar é um passo manual. Rode as suítes (`./mvnw test`
 e `npm test`) antes de publicar: o build da imagem não roda os testes, que
 precisam de um Postgres real.
 
-### Frontend — Vercel
+### Frontend — Render (Static Site)
 
 | Configuração | Valor |
 | --- | --- |
 | Root Directory | `frontend` |
-| Build Command | `npm run build` |
-| Output Directory | `dist` |
+| Build Command | `npm ci && npm run build` |
+| Publish Directory | `dist` |
 | Variável | `VITE_API_URL` = URL pública da API no Render, sem barra final |
+| Redirects/Rewrites | Source `/*`, Destination `/index.html`, Action **Rewrite** |
 
 `VITE_API_URL` é embutida no build: mudou a URL da API, gere um novo build.
 Ela é pública por natureza — nunca coloque segredo em variável `VITE_*`.
-`frontend/vercel.json` devolve o `index.html` para qualquer rota, para que
-abrir `/clientes/...` direto ou recarregar a página não dê 404.
 
-### API — Render
+A regra de Rewrite é configurada no painel do Render (aba *Redirects/Rewrites*
+do Static Site) e não fica versionada no repositório. Ela devolve o
+`index.html` para qualquer rota, para que abrir `/clientes/...` direto ou
+recarregar a página não dê 404. Arquivos que existem em `dist` (JS, CSS,
+ícones) continuam sendo servidos normalmente.
+
+### API — Render (Web Service)
 
 Web Service com runtime **Docker**, Root Directory `terapiaAPI` (usa o
-`terapiaAPI/Dockerfile`). Health Check Path: `/api/health`.
+`terapiaAPI/Dockerfile`). Health Check Path: `/api/ping`.
+
+#### Keep-alive: `/api/ping`, não `/api/health`
+
+No plano gratuito o Render hiberna o serviço depois de um tempo sem tráfego, e
+a primeira requisição seguinte espera a instância subir de novo. Para evitar
+isso, um serviço externo de keep-alive chama a API a cada ~10 minutos. O alvo
+desse keep-alive — e o Health Check Path do Render — é `GET /api/ping`:
+público, responde `{"status":"OK"}` e não toca no banco nem na IA.
+
+`/api/health` **não** serve para isso. Ele consulta o banco de propósito, e o
+Neon gratuito só suspende o banco (scale-to-zero) depois de 5 minutos sem
+conexão: um keep-alive a cada 10 minutos batendo nele manteria o banco
+acordado o mês inteiro e esgotaria a cota de 100 CU-hours antes do fim do mês.
+Pelo mesmo motivo, em `prod` o pool do Hikari usa `minimum-idle: 0` e
+`idle-timeout` de 60s (ver `application-prod.yml`): sem uso, as conexões são
+fechadas e o Neon pode dormir. O preço é a primeira requisição depois de uma
+pausa esperar o banco acordar.
+
+`/api/health` continua existindo para a verificação manual pós-deploy (ver
+abaixo) e para diagnóstico.
 
 A imagem já sobe com `SPRING_PROFILES_ACTIVE=prod` e escuta na porta que o
 Render injeta em `PORT` — não é preciso definir porta. Localmente, sem `PORT`,
@@ -735,11 +761,12 @@ Bloqueiam o startup em `prod`:
 | `SPRING_PROFILES_ACTIVE=prod` | API — já definido na imagem Docker |
 | `JWT_SECRET` | API — segredo forte, exclusivo deste ambiente, mínimo 32 caracteres |
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | API — dados do Neon |
-| `CORS_ALLOWED_ORIGINS` | API — domínio real do frontend na Vercel (`https://...`), separado por vírgula |
+| `CORS_ALLOWED_ORIGINS` | API — domínio real do frontend no Render (`https://...onrender.com`), separado por vírgula |
 | `VITE_API_URL` | Frontend — URL pública da API, definida no build |
 
-`CORS_ALLOWED_ORIGINS` lista origens exatas, sem curinga: os previews da
-Vercel usam outro domínio e só acessam a API se forem incluídos na lista.
+`CORS_ALLOWED_ORIGINS` lista origens exatas, sem curinga: um domínio
+personalizado ou um preview do Static Site tem outra origem e só acessa a API
+se for incluído na lista.
 
 Opcional:
 

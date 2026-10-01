@@ -18,6 +18,16 @@ spring:
     url: jdbc:postgresql://${DB_HOST}:${DB_PORT}/${DB_NAME}?sslmode=${DB_SSLMODE:require}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    hikari:
+      # Neon no plano gratuito suspende o banco apos 5 min sem conexao aberta
+      # (scale-to-zero) e desconta da cota mensal o tempo em que fica ligado.
+      # O pool padrao mantem 10 conexoes ociosas abertas indefinidamente: o
+      # banco nunca dormiria e a cota acabaria antes do fim do mes. Com
+      # minimum-idle 0, o pool fecha toda conexao ociosa apos idle-timeout
+      # (60s) e o Neon pode suspender. Custo: a primeira requisicao depois de
+      # uma pausa abre conexao nova e espera o Neon acordar.
+      minimum-idle: 0
+      idle-timeout: 60000
 
 jwt:
   secret: ${JWT_SECRET}
