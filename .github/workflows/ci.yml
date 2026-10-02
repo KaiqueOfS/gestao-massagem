@@ -1,0 +1,115 @@
+# Integração contínua: roda os testes e o build a cada push e pull request.
+#
+# O que este pipeline FAZ: compilar, testar (backend com Postgres real e frontend)
+# e gerar os artefatos de build. O que ele NÃO faz, de propósito: publicar. O
+# deploy no Render continua um passo manual e consciente (ver README, "Deploy").
+#
+# Se este pipeline falhar, não publique.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Sem permissão de escrita em nada: o pipeline só lê o código.
+permissions:
+  contents: read
+
+# Um push novo cancela a rodada anterior da mesma branch.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (testes + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    # Os testes de integração precisam de um Postgres de verdade (usam restrição
+    # de exclusão, índice único parcial, gen_random_uuid): H2 não reproduz isso.
+    # Mesma versão e mesmas credenciais de desenvolvimento do docker-compose —
+    # valores descartáveis deste container, nunca segredo real.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: terapia
+          POSTGRES_USER: terapia
+          POSTGRES_PASSWORD: terapia_dev_only
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U terapia -d terapia"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    defaults:
+      run:
+        working-directory: terapiaAPI
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # O banco dos testes é separado do de desenvolvimento (as suítes limpam
+      # tabelas); o docker-compose o cria pelo script de initdb, aqui criamos igual.
+      - name: Criar o banco de testes
+        run: |
+          PGPASSWORD=terapia_dev_only psql -h localhost -p 5433 -U terapia -d terapia \
+            -c "CREATE DATABASE terapia_test"
+
+      - name: Testes e build
+        run: ./mvnw -B verify
+
+      - name: Relatórios de teste (se falhar)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: terapiaAPI/target/surefire-reports
+          retention-days: 7
+
+  frontend:
+    name: Frontend (testes + TypeScript + build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Testes
+        run: npm test
+
+      - name: Build
+        run: npm run build
+
+      # Só dependências de runtime (as que vão para o navegador) e só gravidade alta
+      # ou crítica quebram o pipeline. Vulnerabilidades de ferramenta de
+      # desenvolvimento (vite/vitest/esbuild) não chegam ao bundle e não bloqueiam.
+      - name: Auditoria de dependências de runtime
+        run: npm audit --omit=dev --audit-level=high
