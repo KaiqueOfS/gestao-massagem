@@ -1,10 +1,14 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { IconeFechar } from './Icones';
 
 /**
  * Modal acessivel.
  *
  * - Fecha com Escape e com clique fora.
+ * - Com `protegerAlteracoes`, fechar um formulario que a pessoa ja mexeu pede
+ *   confirmacao antes de descartar. Vale para Escape, clique fora, o X e o
+ *   "Cancelar" do rodape (que recebe `fechar` pelo render prop). Fechar por
+ *   decisao do pai (depois de salvar) nunca pergunta.
  * - Prende o foco dentro do dialogo enquanto aberto (Tab e Shift+Tab).
  * - Foco inicial no primeiro campo do conteudo — nunca no botao de fechar,
  *   que obrigaria quem usa teclado a pular por ele toda vez. Sem campo, vai
@@ -20,14 +24,23 @@ export function Modal({
   children,
   rodape,
   tamanho = 'md',
+  protegerAlteracoes = false,
+  aoAlterar,
+  jaAlterado = false,
 }: {
   aberto: boolean;
   titulo: string;
   descricao?: string;
   aoFechar: () => void;
   children: ReactNode;
-  rodape?: ReactNode;
+  /** Pode ser uma funcao: recebe `fechar`, que respeita a protecao de alteracoes. */
+  rodape?: ReactNode | ((fechar: () => void) => ReactNode);
   tamanho?: 'sm' | 'md';
+  protegerAlteracoes?: boolean;
+  /** Avisa o pai na primeira alteracao (para quem fecha/reabre o modal e precisa lembrar). */
+  aoAlterar?: () => void;
+  /** Reabre ja marcado como alterado. */
+  jaAlterado?: boolean;
 }) {
   const dialogoRef = useRef<HTMLDivElement>(null);
   const focoAnteriorRef = useRef<HTMLElement | null>(null);
@@ -39,6 +52,95 @@ export function Modal({
   // primeiro campo no meio da digitacao.
   const aoFecharRef = useRef(aoFechar);
   aoFecharRef.current = aoFechar;
+
+  // Alteracoes nao salvas. Detectadas pelo que a pessoa FAZ dentro do corpo do
+  // modal (digitar, escolher, clicar em botao), e nao por comparacao com um
+  // valor inicial: assim cada formulario nao precisa saber se esta "sujo", e
+  // um texto digitado e apagado ainda conta — o lado seguro de errar.
+  const [alterado, setAlterado] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  const alteradoRef = useRef(false);
+  const confirmandoRef = useRef(false);
+  const focoAntesDaConfirmacaoRef = useRef<HTMLElement | null>(null);
+
+  const aoAlterarRef = useRef(aoAlterar);
+  aoAlterarRef.current = aoAlterar;
+
+  const marcarAlterado = useCallback(() => {
+    if (!protegerAlteracoes || alteradoRef.current) return;
+    alteradoRef.current = true;
+    setAlterado(true);
+    aoAlterarRef.current?.();
+  }, [protegerAlteracoes]);
+
+  const definirConfirmando = useCallback((valor: boolean) => {
+    confirmandoRef.current = valor;
+    setConfirmando(valor);
+  }, []);
+
+  /** Ponto unico de "a pessoa quer sair": pergunta se ha o que perder. */
+  const pedirFechamento = useCallback(() => {
+    if (confirmandoRef.current) {
+      // Ja perguntando: sair de novo (Escape, X) significa "continuar editando".
+      continuarEditando();
+      return;
+    }
+    if (protegerAlteracoes && alteradoRef.current) {
+      focoAntesDaConfirmacaoRef.current = document.activeElement as HTMLElement | null;
+      definirConfirmando(true);
+      return;
+    }
+    aoFecharRef.current();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [protegerAlteracoes, definirConfirmando]);
+
+  function continuarEditando() {
+    definirConfirmando(false);
+    // O painel de confirmacao some e o corpo reaparece: devolve o foco ao que
+    // estava ativo (ou ao primeiro campo), sem perder a posicao da digitacao.
+    const alvo = focoAntesDaConfirmacaoRef.current;
+    requestAnimationFrame(() => {
+      if (alvo && dialogoRef.current?.contains(alvo)) alvo.focus();
+      else dialogoRef.current?.querySelector<HTMLElement>('.modal-body input, .modal-body textarea, .modal-body select')?.focus();
+    });
+  }
+
+  function descartar() {
+    definirConfirmando(false);
+    alteradoRef.current = false;
+    setAlterado(false);
+    aoFecharRef.current();
+  }
+
+  const pedirFechamentoRef = useRef(pedirFechamento);
+  pedirFechamentoRef.current = pedirFechamento;
+
+  // Reabrir um modal comeca limpo — exceto quando o pai diz que ainda ha o que proteger.
+  useEffect(() => {
+    alteradoRef.current = aberto && jaAlterado;
+    setAlterado(aberto && jaAlterado);
+    definirConfirmando(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aberto, definirConfirmando]);
+
+  // Recarregar ou fechar a aba com texto digitado: o proprio navegador pergunta.
+  useEffect(() => {
+    if (!aberto || !protegerAlteracoes || !alterado) return;
+    function aoDescarregar(evento: BeforeUnloadEvent) {
+      evento.preventDefault();
+      evento.returnValue = '';
+    }
+    window.addEventListener('beforeunload', aoDescarregar);
+    return () => window.removeEventListener('beforeunload', aoDescarregar);
+  }, [aberto, protegerAlteracoes, alterado]);
+
+  // Ao abrir o painel de confirmacao, o foco vai para a acao segura.
+  useEffect(() => {
+    if (!confirmando) return;
+    requestAnimationFrame(() =>
+      dialogoRef.current?.querySelector<HTMLElement>('[data-foco-descarte]')?.focus(),
+    );
+  }, [confirmando]);
 
   useEffect(() => {
     if (!aberto) return;
@@ -58,7 +160,7 @@ export function Modal({
     function aoTeclar(evento: KeyboardEvent) {
       if (evento.key === 'Escape') {
         evento.stopPropagation();
-        aoFecharRef.current();
+        pedirFechamentoRef.current();
         return;
       }
       if (evento.key !== 'Tab' || !dialogoRef.current) return;
@@ -97,7 +199,7 @@ export function Modal({
     <div
       className="modal-backdrop"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) aoFechar();
+        if (e.target === e.currentTarget) pedirFechamento();
       }}
     >
       <div
@@ -120,12 +222,47 @@ export function Modal({
               </p>
             )}
           </div>
-          <button type="button" className="btn btn-ghost btn-sm btn-icone" onClick={aoFechar} aria-label="Fechar">
+          <button type="button" className="btn btn-ghost btn-sm btn-icone" onClick={pedirFechamento} aria-label="Fechar">
             <IconeFechar />
           </button>
         </div>
-        <div className="modal-body">{children}</div>
-        {rodape && <div className="modal-footer">{rodape}</div>}
+        {/* Escondido (nao desmontado) durante a confirmacao: o texto digitado fica no formulario. */}
+        <div
+          className="modal-body"
+          hidden={confirmando}
+          onInputCapture={marcarAlterado}
+          onChangeCapture={marcarAlterado}
+          onClickCapture={(e) => {
+            const alvo = e.target as HTMLElement;
+            const botao = alvo.closest?.('button');
+            if (botao && botao.getAttribute('type') !== 'submit') marcarAlterado();
+          }}
+        >
+          {children}
+        </div>
+        {rodape && (
+          <div className="modal-footer" hidden={confirmando}>
+            {typeof rodape === 'function' ? rodape(pedirFechamento) : rodape}
+          </div>
+        )}
+        {confirmando && (
+          <div className="modal-descarte" role="group" aria-labelledby={`${idTitulo}-descarte`}>
+            <p id={`${idTitulo}-descarte`} className="modal-descarte-titulo">
+              Descartar o que você escreveu?
+            </p>
+            <p className="modal-mensagem">
+              Há alterações que ainda não foram salvas. Se você sair agora, elas serão perdidas.
+            </p>
+            <div className="modal-descarte-acoes">
+              <button type="button" className="btn btn-secondary" onClick={continuarEditando} data-foco-descarte>
+                Continuar editando
+              </button>
+              <button type="button" className="btn btn-danger" onClick={descartar}>
+                Descartar alterações
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

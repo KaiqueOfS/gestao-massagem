@@ -122,6 +122,8 @@ export interface Lancamento {
   status: StatusLancamento;
   tipo: TipoLancamento;
   data: string;
+  /** Quando foi marcado como pago (informativo); nulo se pendente ou pago antes deste registro existir. */
+  pagoEm: string | null;
 }
 
 export interface ResumoFinanceiro {

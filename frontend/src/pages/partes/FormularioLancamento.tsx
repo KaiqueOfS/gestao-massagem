@@ -177,9 +177,10 @@ function Formulario({
       titulo="Registrar cobrança"
       descricao="Cada sessão concluída tem uma única cobrança."
       aoFechar={aoFechar}
-      rodape={
+      protegerAlteracoes
+      rodape={(fechar) => (
         <>
-          <button type="button" className="btn btn-secondary" onClick={aoFechar} disabled={salvando}>
+          <button type="button" className="btn btn-secondary" onClick={fechar} disabled={salvando}>
             Cancelar
           </button>
           <button
@@ -198,7 +199,7 @@ function Formulario({
             )}
           </button>
         </>
-      }
+      )}
     >
       {carregando ? (
         <EsqueletoFormulario campos={3} />

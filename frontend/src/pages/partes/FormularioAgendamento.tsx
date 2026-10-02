@@ -4,7 +4,7 @@ import { EsqueletoFormulario } from '../../components/Estados';
 import { Modal } from '../../components/Modal';
 import { useAvisos } from '../../components/Toast';
 import { ApiError, api } from '../../lib/api';
-import { formatarDuracao, horaFinal } from '../../lib/format';
+import { formatarDuracao, hojeIso, horaFinal } from '../../lib/format';
 import type { Agendamento, ClienteResumo } from '../../lib/types';
 import { useRecurso } from '../../lib/useRecurso';
 
@@ -145,7 +145,14 @@ function Conteudo({
       const salvo = editando
         ? await api.put<Agendamento>(`/api/agendamentos/${agendamento.id}`, corpo)
         : await api.post<Agendamento>('/api/agendamentos', corpo);
-      avisos.sucesso(editando ? 'Agendamento atualizado.' : 'Sessão agendada.');
+      const retroativa = form.data < hojeIso();
+      avisos.sucesso(
+        editando
+          ? 'Agendamento atualizado.'
+          : retroativa
+            ? 'Sessão registrada. Conclua-a para lançar o prontuário.'
+            : 'Sessão agendada.',
+      );
       aoSalvar(salvo);
     } catch (e) {
       setErro(e instanceof ApiError ? e.message : 'Não foi possível salvar o agendamento. Tente novamente.');
@@ -168,9 +175,10 @@ function Conteudo({
           : 'Um horário aceita uma sessão por vez.'
       }
       aoFechar={aoFechar}
-      rodape={
+      protegerAlteracoes
+      rodape={(fechar) => (
         <>
-          <button type="button" className="btn btn-secondary" onClick={aoFechar} disabled={salvando}>
+          <button type="button" className="btn btn-secondary" onClick={fechar} disabled={salvando}>
             Cancelar
           </button>
           <button
@@ -191,7 +199,7 @@ function Conteudo({
             )}
           </button>
         </>
-      }
+      )}
     >
       {carregandoClientes ? (
         <EsqueletoFormulario campos={3} />
@@ -222,6 +230,11 @@ function Conteudo({
               type="date"
               obrigatorio
               erro={erros.data}
+              dica={
+                form.data && form.data < hojeIso()
+                  ? 'Data no passado: a sessão será registrada como retroativa. Depois de salvar, conclua-a para lançar o prontuário.'
+                  : undefined
+              }
               value={form.data}
               onChange={(e) => definir('data', e.target.value)}
               required

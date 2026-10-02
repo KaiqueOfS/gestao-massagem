@@ -163,6 +163,11 @@ export function FaturamentoPage() {
               {r.sessoesRealizadas} {r.sessoesRealizadas === 1 ? 'sessão realizada' : 'sessões realizadas'} no mês ·{' '}
               {r.pacotesAtivos} {r.pacotesAtivos === 1 ? 'pacote ativo' : 'pacotes ativos'}
             </p>
+            {/* Regra do produto (README, "competencia"): o valor pertence ao mes em que a sessao
+                aconteceu, mesmo que o pagamento so chegue depois. Dito na tela para ninguem estranhar. */}
+            <p className="resumo-nota text-sm muted">
+              Os valores seguem o mês da sessão, não o do pagamento.
+            </p>
             {semCobranca > 0 && (
               <div className="resumo-acao">
                 <p>
@@ -293,6 +298,9 @@ export function FaturamentoPage() {
                         <td data-rotulo="Forma">{rotuloForma(lancamento.formaPagamento)}</td>
                         <td data-rotulo="Situação">
                           <EtiquetaPagamento status={lancamento.status} />
+                          {lancamento.status === 'PAGO' && lancamento.pagoEm && (
+                            <div className="text-sm muted">Pago em {formatarData(lancamento.pagoEm)}</div>
+                          )}
                         </td>
                         <td className="celula-acoes">
                           <div className="row" style={{ gap: 'var(--space-1)', flexWrap: 'nowrap' }}>

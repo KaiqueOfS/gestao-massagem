@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Gestão Massagem">
+  <rect width="32" height="32" rx="7" fill="#3e5e4c"/>
+  <!-- Folha estilizada: o tom calmo do sistema, sem depender de fonte -->
+  <path d="M9 22c0-7.5 5-12.5 14-13-.5 9-5.5 14-13 14l-1.2 2.2a1 1 0 0 1-1.8-.9L9 22z" fill="#eceae3"/>
+  <path d="M10.5 22.5c3-4.2 6-7 9.5-9" fill="none" stroke="#3e5e4c" stroke-width="1.4" stroke-linecap="round"/>
+</svg>

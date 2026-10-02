@@ -108,6 +108,9 @@ function Ficha({
   // Trava imediata contra envio duplo: o estado so muda no proximo render.
   const travaRef = useRef(false);
   const [confirmandoExclusao, setConfirmandoExclusao] = useState(false);
+  // O modal fecha enquanto a exclusao e confirmada; lembrar que ja houve digitacao
+  // evita perder a protecao quando a pessoa volta atras.
+  const [mexeu, setMexeu] = useState(false);
 
   useEffect(() => {
     if (aberto) setErro(null);
@@ -184,7 +187,10 @@ function Ficha({
         titulo={titulo}
         descricao={descricao}
         aoFechar={aoFechar}
-        rodape={
+        protegerAlteracoes
+        aoAlterar={() => setMexeu(true)}
+        jaAlterado={mexeu}
+        rodape={(fechar) => (
           <>
             {editando && (
               <button
@@ -196,7 +202,7 @@ function Ficha({
                 Excluir
               </button>
             )}
-            <button type="button" className="btn btn-secondary" onClick={aoFechar} disabled={salvando}>
+            <button type="button" className="btn btn-secondary" onClick={fechar} disabled={salvando}>
               Cancelar
             </button>
             <button type="submit" form="form-prontuario" className="btn btn-primary" disabled={salvando}>
@@ -210,7 +216,7 @@ function Ficha({
               )}
             </button>
           </>
-        }
+        )}
       >
         <form id="form-prontuario" className="stack-lg" onSubmit={aoEnviar} noValidate>
           {anterior?.observacoesProximaSessao && (

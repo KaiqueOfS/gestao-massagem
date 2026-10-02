@@ -130,4 +130,45 @@ describe('cliente da API', () => {
 
     await expect(api.delete('/api/agendamentos/1')).resolves.toBeUndefined();
   });
+
+  describe('codigo da requisicao (X-Request-Id)', () => {
+    it('erro de servidor (5xx) leva o codigo na mensagem e no objeto', async () => {
+      responder([
+        () =>
+          new Response(
+            JSON.stringify({ status: 500, error: 'ERRO_INTERNO', message: 'Erro inesperado.', requestId: 'a1b2c3d4e5f6' }),
+            { status: 500, headers: { 'Content-Type': 'application/json', 'X-Request-Id': 'a1b2c3d4e5f6' } },
+          ),
+      ]);
+
+      const erro = (await api.get('/api/dashboard').catch((e: unknown) => e)) as ApiError;
+
+      expect(erro.requestId).toBe('a1b2c3d4e5f6');
+      expect(erro.message).toContain('código a1b2c3d4e5f6');
+    });
+
+    it('5xx sem corpo JSON usa o cabecalho', async () => {
+      responder([
+        () => new Response('<html>Bad Gateway</html>', { status: 502, headers: { 'X-Request-Id': 'abcd1234efgh' } }),
+      ]);
+
+      const erro = (await api.get('/api/dashboard').catch((e: unknown) => e)) as ApiError;
+
+      expect(erro.requestId).toBe('abcd1234efgh');
+      expect(erro.message).toContain('código abcd1234efgh');
+    });
+
+    it('erro de uso (4xx) mantem a mensagem limpa, sem codigo', async () => {
+      responder([
+        () => json({ status: 422, error: 'OPERACAO_INVALIDA', message: 'Esta sessão ainda não começou.', requestId: 'zzzz9999yyyy' }, 422),
+      ]);
+
+      const erro = (await api.get('/api/agendamentos/1').catch((e: unknown) => e)) as ApiError;
+
+      expect(erro.message).toBe('Esta sessão ainda não começou.');
+      expect(erro.message).not.toContain('código');
+      // O codigo continua disponivel no objeto, para quem quiser mostrar.
+      expect(erro.requestId).toBe('zzzz9999yyyy');
+    });
+  });
 });
