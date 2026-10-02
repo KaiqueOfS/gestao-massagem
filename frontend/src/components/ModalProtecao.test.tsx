@@ -125,7 +125,7 @@ describe('Modal com protegerAlteracoes', () => {
     const user = userEvent.setup();
     render(<Formulario aoFechar={aoFechar} />);
 
-    await user.type(screen.getByLabelText('Relato'), 'Tensão cervical, melhora após a sessão');
+    await user.type(screen.getByLabelText('Relato'), 'Tensão cervical');
     await user.keyboard('{Escape}');
 
     expect(aoFechar).not.toHaveBeenCalled();
@@ -137,13 +137,13 @@ describe('Modal com protegerAlteracoes', () => {
     const user = userEvent.setup();
     render(<Formulario aoFechar={aoFechar} />);
 
-    await user.type(screen.getByLabelText('Relato'), 'texto importante');
+    await user.type(screen.getByLabelText('Relato'), 'texto');
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Continuar editando' }));
 
     expect(screen.queryByText(PERGUNTA)).not.toBeInTheDocument();
     expect(aoFechar).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('Relato')).toHaveValue('texto importante');
+    expect(screen.getByLabelText('Relato')).toHaveValue('texto');
     await vi.waitFor(() => expect(screen.getByLabelText('Relato')).toHaveFocus());
   });
 
