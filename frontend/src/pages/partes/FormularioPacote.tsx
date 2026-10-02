@@ -111,9 +111,10 @@ export function FormularioPacote({
       titulo="Novo pacote"
       descricao="Cada cliente pode ter um pacote ativo por vez."
       aoFechar={aoFechar}
-      rodape={
+      protegerAlteracoes
+      rodape={(fechar) => (
         <>
-          <button type="button" className="btn btn-secondary" onClick={aoFechar} disabled={salvando}>
+          <button type="button" className="btn btn-secondary" onClick={fechar} disabled={salvando}>
             Cancelar
           </button>
           <button
@@ -125,7 +126,7 @@ export function FormularioPacote({
             {salvando ? 'Salvando…' : 'Criar pacote'}
           </button>
         </>
-      }
+      )}
     >
       {semClientes ? (
         <p className="state-text">

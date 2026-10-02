@@ -26,13 +26,22 @@ export class ApiError extends Error {
   readonly status: number;
   readonly codigo: string;
   readonly detalhes: string[];
+  /** Identificador da requisicao (X-Request-Id): leva o suporte direto a linha do log. */
+  readonly requestId: string | null;
 
-  constructor(status: number, codigo: string, mensagem: string, detalhes: string[] = []) {
+  constructor(
+    status: number,
+    codigo: string,
+    mensagem: string,
+    detalhes: string[] = [],
+    requestId: string | null = null,
+  ) {
     super(mensagem);
     this.name = 'ApiError';
     this.status = status;
     this.codigo = codigo;
     this.detalhes = detalhes;
+    this.requestId = requestId;
   }
 
   /** A IA fora do ar nao e falha da aplicacao: a tela trata em separado. */
@@ -133,21 +142,43 @@ async function renovarToken(): Promise<string | null> {
   return renovacaoEmVoo;
 }
 
+/**
+ * Erro do servidor (5xx) leva o codigo da requisicao na propria mensagem: e o
+ * que a terapeuta consegue repassar ("deu erro, o codigo era a1b2c3") para a
+ * causa ser achada no log. Erros de uso (4xx) nao precisam: a mensagem ja diz o que fazer.
+ */
+function comCodigo(mensagem: string, status: number, requestId: string | null): string {
+  return status >= 500 && requestId ? `${mensagem} (código ${requestId})` : mensagem;
+}
+
 async function extrairErro(resposta: Response): Promise<ApiError> {
+  const requestId = resposta.headers.get('X-Request-Id');
   try {
     const corpo = await resposta.json();
     const detalhes: string[] = Array.isArray(corpo?.details) ? corpo.details : [];
     // Erro de validacao traz a lista de campos; ela e mais util que a
     // mensagem generica "um ou mais campos sao invalidos".
     const mensagem = detalhes.length > 0 ? detalhes.join(' ') : (corpo?.message ?? 'Erro inesperado.');
-    return new ApiError(resposta.status, corpo?.error ?? 'ERRO', mensagem, detalhes);
+    return new ApiError(
+      resposta.status,
+      corpo?.error ?? 'ERRO',
+      comCodigo(mensagem, resposta.status, corpo?.requestId ?? requestId),
+      detalhes,
+      corpo?.requestId ?? requestId,
+    );
   } catch {
     return new ApiError(
       resposta.status,
       'ERRO',
-      resposta.status >= 500
-        ? 'O servidor não respondeu como esperado. Tente novamente em instantes.'
-        : 'Não foi possível completar a operação.',
+      comCodigo(
+        resposta.status >= 500
+          ? 'O servidor não respondeu como esperado. Tente novamente em instantes.'
+          : 'Não foi possível completar a operação.',
+        resposta.status,
+        requestId,
+      ),
+      [],
+      requestId,
     );
   }
 }

@@ -326,9 +326,10 @@ function EditorPlano({
           : `${cliente.nome} · o plano atual vira histórico`
       }
       aoFechar={aoFechar}
-      rodape={
+      protegerAlteracoes
+      rodape={(fechar) => (
         <>
-          <button type="button" className="btn btn-secondary" onClick={aoFechar} disabled={salvando}>
+          <button type="button" className="btn btn-secondary" onClick={fechar} disabled={salvando}>
             Cancelar
           </button>
           <button type="submit" form="form-plano" className="btn btn-primary" disabled={salvando}>
@@ -342,7 +343,7 @@ function EditorPlano({
             )}
           </button>
         </>
-      }
+      )}
     >
       <form id="form-plano" className="stack-lg" onSubmit={aoEnviar} noValidate>
         <fieldset className="form-section">

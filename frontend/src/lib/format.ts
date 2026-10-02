@@ -148,6 +148,16 @@ export function lerValorEmReais(texto: string): number {
 }
 
 /** Data de hoje em "AAAA-MM-DD", no fuso local. */
+/**
+ * A sessao ja comecou? So depois disso ela pode ser concluida (o backend
+ * confere de novo, no relogio de Sao Paulo; esta checagem so evita oferecer
+ * um botao que sera recusado). `hora` aceita "HH:mm" ou "HH:mm:ss".
+ */
+export function sessaoJaComecou(data: string, hora: string, agora: Date = new Date()): boolean {
+  const hhmm = hora.slice(0, 5);
+  return new Date(`${data}T${hhmm}:00`).getTime() <= agora.getTime();
+}
+
 export function hojeIso(): string {
   return paraIso(new Date());
 }

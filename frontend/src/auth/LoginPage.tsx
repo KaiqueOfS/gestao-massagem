@@ -4,6 +4,19 @@ import { CampoTexto } from '../components/Campo';
 import { ApiError } from '../lib/api';
 import { useAuth } from './AuthContext';
 
+/**
+ * Para onde voltar depois do login. So caminho interno do app: precisa comecar
+ * com uma unica "/" — "//outro.site" e "/\\outro.site" sao lidos pelo navegador
+ * como endereco externo (redirecionamento aberto, a classe de falha do aviso do
+ * react-router). Qualquer outra coisa cai na pagina inicial.
+ */
+export function destinoSeguro(de: unknown): string {
+  if (typeof de !== 'string') return '/';
+  if (!de.startsWith('/') || de.startsWith('//') || de.startsWith('/\\')) return '/';
+  if (de.includes('\\') || /[\u0000-\u001f]/.test(de)) return '/';
+  return de;
+}
+
 export function LoginPage() {
   const { entrar, autenticado } = useAuth();
   const location = useLocation();
@@ -14,7 +27,7 @@ export function LoginPage() {
   const [enviando, setEnviando] = useState(false);
 
   if (autenticado) {
-    const destino = (location.state as { de?: string } | null)?.de ?? '/';
+    const destino = destinoSeguro((location.state as { de?: unknown } | null)?.de);
     return <Navigate to={destino} replace />;
   }
 
@@ -49,7 +62,7 @@ export function LoginPage() {
         <form className="login-form" onSubmit={aoEnviar} noValidate>
           <div>
             <p className="login-marca" aria-hidden="true">
-              Terapia
+              Gestão Massagem
             </p>
             <h1 className="login-title">Entrar na sua conta</h1>
           </div>

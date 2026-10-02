@@ -92,7 +92,7 @@ export function AppShell() {
             <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
         </button>
-        <span className="topbar-brand">Terapia</span>
+        <span className="topbar-brand">Gestão Massagem</span>
         <SeletorDeTema />
       </header>
 
@@ -106,8 +106,8 @@ export function AppShell() {
         aria-label="Navegação principal"
       >
         <div className="sidebar-brand">
-          <p className="sidebar-brand-name">Terapia</p>
-          <p className="sidebar-brand-sub">Gestão de atendimentos</p>
+          <p className="sidebar-brand-name">Gestão Massagem</p>
+          <p className="sidebar-brand-sub">Atendimentos</p>
           <button
             type="button"
             className="sidebar-recolher"

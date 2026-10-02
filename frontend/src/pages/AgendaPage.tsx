@@ -8,6 +8,7 @@ import { useAvisos } from '../components/Toast';
 import { ApiError, api } from '../lib/api';
 import {
   formatarDataExtenso,
+  formatarDiaMes,
   formatarDuracao,
   formatarHora,
   horaFinal,
@@ -16,6 +17,7 @@ import {
   paraDataLocal,
   paraIso,
   paraMesIso,
+  sessaoJaComecou,
 } from '../lib/format';
 import type { Agendamento, Lancamento, Prontuario } from '../lib/types';
 import { useRecurso } from '../lib/useRecurso';
@@ -26,7 +28,7 @@ import { FormularioLancamento } from './partes/FormularioLancamento';
 
 const DIAS_CURTOS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 
-type Confirmacao = { tipo: 'cancelar' | 'excluir'; sessao: Agendamento };
+type Confirmacao = { tipo: 'concluir' | 'cancelar' | 'excluir'; sessao: Agendamento };
 
 /**
  * Agenda: calendario do mes ao lado das sessoes do dia selecionado.
@@ -125,28 +127,18 @@ export function AgendaPage() {
     }
   }
 
-  async function concluir(sessao: Agendamento) {
-    setProcessando(sessao.id);
-    try {
-      await api.patch(`/api/agendamentos/${sessao.id}/status`, { status: 'CONCLUIDO' });
-      avisos.sucesso(`Sessão de ${primeiroNome(sessao.nomeCliente)} concluída.`, {
-        rotulo: 'Registrar prontuário',
-        aoEscolher: () => setRegistrando({ ...sessao, status: 'CONCLUIDO' }),
-      });
-      recarregar();
-    } catch (e) {
-      avisos.erro(e instanceof ApiError ? e.message : 'Não foi possível concluir a sessão.');
-    } finally {
-      setProcessando(null);
-    }
-  }
-
   async function confirmar() {
     if (!confirmacao) return;
     const { tipo, sessao } = confirmacao;
     setProcessando(sessao.id);
     try {
-      if (tipo === 'cancelar') {
+      if (tipo === 'concluir') {
+        await api.patch(`/api/agendamentos/${sessao.id}/status`, { status: 'CONCLUIDO' });
+        avisos.sucesso(`Sessão de ${primeiroNome(sessao.nomeCliente)} concluída.`, {
+          rotulo: 'Registrar prontuário',
+          aoEscolher: () => setRegistrando({ ...sessao, status: 'CONCLUIDO' }),
+        });
+      } else if (tipo === 'cancelar') {
         await api.patch(`/api/agendamentos/${sessao.id}/status`, { status: 'CANCELADO' });
         avisos.sucesso('Sessão cancelada. O horário ficou livre.');
       } else {
@@ -156,6 +148,8 @@ export function AgendaPage() {
       setConfirmacao(null);
       recarregar();
     } catch (e) {
+      // Fecha a confirmacao: o motivo (ex.: "a sessao ainda nao comecou") fica no aviso.
+      setConfirmacao(null);
       avisos.erro(e instanceof ApiError ? e.message : 'Não foi possível concluir a ação.');
     } finally {
       setProcessando(null);
@@ -326,7 +320,7 @@ export function AgendaPage() {
                         setEmEdicao(sessao);
                         setFormularioAberto(true);
                       }}
-                      aoConcluir={() => void concluir(sessao)}
+                      aoConcluir={() => setConfirmacao({ tipo: 'concluir', sessao })}
                       aoCancelar={() => setConfirmacao({ tipo: 'cancelar', sessao })}
                       aoExcluir={() => setConfirmacao({ tipo: 'excluir', sessao })}
                       aoRegistrar={() => setRegistrando(sessao)}
@@ -356,6 +350,21 @@ export function AgendaPage() {
           }
           recarregar();
         }}
+      />
+
+      <ConfirmarAcao
+        aberto={confirmacao?.tipo === 'concluir'}
+        titulo="Concluir esta sessão?"
+        mensagem={
+          confirmacao
+            ? `Concluir a sessão de ${confirmacao.sessao.nomeCliente} (${formatarDataExtenso(confirmacao.sessao.data)}, ${formatarHora(confirmacao.sessao.hora)})? Depois de concluída, ela não volta para "Agendada" nem pode ser excluída: fica no histórico do cliente, com o prontuário e a cobrança a registrar.`
+            : ''
+        }
+        rotuloConfirmar="Concluir sessão"
+        destrutivo={false}
+        processando={processando !== null}
+        aoConfirmar={() => void confirmar()}
+        aoCancelar={() => setConfirmacao(null)}
       />
 
       <ConfirmarAcao
@@ -463,10 +472,18 @@ function CartaoSessao({
           <button type="button" className="btn btn-secondary btn-sm" onClick={aoEditar} disabled={processando}>
             Editar
           </button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={aoConcluir} disabled={processando}>
-            {processando ? <span className="spinner" aria-hidden="true" /> : <IconeFeito />}
-            Concluir
-          </button>
+          {sessaoJaComecou(sessao.data, sessao.hora) ? (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={aoConcluir} disabled={processando}>
+              {processando ? <span className="spinner" aria-hidden="true" /> : <IconeFeito />}
+              Concluir
+            </button>
+          ) : (
+            // Concluir e declarar que a sessao aconteceu: antes do inicio nao e verdade.
+            <span className="session-aguarda text-sm muted">
+              Concluir a partir de {sessao.data === hojeIso() ? '' : `${formatarDiaMes(sessao.data)}, `}
+              {formatarHora(sessao.hora)}
+            </span>
+          )}
           {/* Cancelar e excluir sao raras e irreversiveis: ficam no menu,
               fora do caminho do clique do dia a dia — e pedem confirmacao. */}
           <MenuAcoes

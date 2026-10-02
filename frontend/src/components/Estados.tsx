@@ -61,6 +61,55 @@ export function EsqueletoFormulario({ campos = 3 }: { campos?: number }) {
   );
 }
 
+/**
+ * Esqueleto da ficha do cliente: o cabecalho e a barra de abas ja aparecem na
+ * forma final, em vez de uma pagina vazia com um spinner no meio. Quem carrega
+ * a ficha enxerga onde as coisas vao cair.
+ */
+export function EsqueletoFicha({ rotulo = 'Carregando ficha do cliente' }: { rotulo?: string }) {
+  return (
+    <>
+      <div className="card ficha-esqueleto" aria-hidden="true">
+        <div className="ficha-esqueleto-topo">
+          <div className="skeleton skeleton-avatar" style={{ width: 56, height: 56 }} />
+          <div className="stack-sm" style={{ flex: 1 }}>
+            <div className="skeleton" style={{ width: '45%', height: 22 }} />
+            <div className="skeleton" style={{ width: '30%', height: 12 }} />
+          </div>
+        </div>
+        <div className="ficha-esqueleto-campos">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="stack-sm">
+              <div className="skeleton" style={{ width: 90, height: 10 }} />
+              <div className="skeleton" style={{ width: '80%' }} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="ficha-esqueleto-abas" aria-hidden="true">
+        {[110, 130, 90].map((largura) => (
+          <div key={largura} className="skeleton" style={{ width: largura, height: 16 }} />
+        ))}
+      </div>
+      <div className="list" aria-hidden="true">
+        {[0, 1].map((i) => (
+          <div key={i} className="list-item">
+            <div className="skeleton skeleton-avatar" />
+            <div className="list-item-main stack-sm">
+              <div className="skeleton" style={{ width: '40%' }} />
+              <div className="skeleton" style={{ width: '25%', height: 11 }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      {/* Um unico aviso para leitor de tela, fora dos blocos aria-hidden. */}
+      <span className="sr-only" role="status">
+        {rotulo}…
+      </span>
+    </>
+  );
+}
+
 export function Vazio({
   titulo,
   texto,

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Carregando, Erro } from '../components/Estados';
+import { Erro, EsqueletoFicha } from '../components/Estados';
 import { IconeVoltar } from '../components/Icones';
 import { MenuAcoes } from '../components/MenuAcoes';
 import { ConfirmarAcao } from '../components/Modal';
@@ -134,7 +134,13 @@ export function ClienteDetalhePage() {
   if (carregando || !cliente) {
     return (
       <div className="page">
-        <Carregando rotulo="Carregando ficha do cliente" />
+        <nav aria-label="Trilha">
+          <Link to="/clientes" className="trilha">
+            <IconeVoltar />
+            Clientes
+          </Link>
+        </nav>
+        <EsqueletoFicha />
       </div>
     );
   }
