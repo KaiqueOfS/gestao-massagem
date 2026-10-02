@@ -606,6 +606,10 @@
   align-self: flex-start;
   font-size: var(--text-sm);
   font-weight: 500;
+  /* Alvo de pelo menos 24px de altura em qualquer tela (WCAG 2.5.8); no toque, 32px abaixo. */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
 }
 
 .pendencias-rodape {
@@ -1086,6 +1090,23 @@
 }
 
 /* Sessao que ainda nao comecou: no lugar do botao "Concluir". */
+/* Celular estreito: o selo de status desce para a linha de baixo, para o nome
+   (que e o que identifica a sessao) ter a largura toda e nao virar "Marina Albuqu…". */
+@media (max-width: 480px) {
+  .session {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .session .session-main {
+    flex: 1 1 10rem;
+  }
+
+  .session > .badge {
+    margin-left: calc(46px + var(--space-4));
+  }
+}
+
 .session-aguarda {
   display: inline-flex;
   align-items: center;

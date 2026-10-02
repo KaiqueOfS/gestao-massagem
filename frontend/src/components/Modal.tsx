@@ -230,8 +230,13 @@ export function Modal({
         <div
           className="modal-body"
           hidden={confirmando}
-          onInputCapture={marcarAlterado}
-          onChangeCapture={marcarAlterado}
+          // So onChange, na fase de BOLHA — nunca captura nem onInput. A captura (e o
+          // onInput, que o React despacha antes de qualquer onChange) roda ANTES do
+          // onChange do campo: o setState dela era descarregado antes dele, o React
+          // reaplicava o valor antigo do campo controlado e o primeiro texto digitado
+          // sumia (so com digitacao real; ver ModalProtecao.test.tsx). O onChange do
+          // pai roda DEPOIS do do campo, no mesmo lote.
+          onChange={marcarAlterado}
           onClickCapture={(e) => {
             const alvo = e.target as HTMLElement;
             const botao = alvo.closest?.('button');

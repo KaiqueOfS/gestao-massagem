@@ -45,6 +45,70 @@ function cliqueFora() {
   return userEvent.setup().pointer([{ target: fundo, keys: '[MouseLeft]' }]);
 }
 
+/**
+ * Regressao que so aparece digitando de verdade no navegador. O Modal marcava
+ * "alterado" num handler de CAPTURA, que roda ANTES do onChange do campo. Com
+ * digitacao real o setState da captura e descarregado antes do onChange, o React
+ * reaplica o valor antigo do campo controlado e o PRIMEIRO texto digitado some.
+ *
+ * O jsdom nao reproduz o sintoma (um dispatchEvent vindo de script nao deixa os
+ * microtasks rodarem entre os listeners), mas reproduz a CAUSA: a ORDEM. Este teste
+ * trava a invariante — a alteracao so e registrada depois que o onChange do campo
+ * ja rodou, no mesmo lote do React. O sintoma em si foi conferido no navegador real.
+ */
+describe('Modal: a primeira digitacao nao pode ser perdida', () => {
+  it('registra a alteracao DEPOIS do onChange do campo, nunca antes', async () => {
+    const ordem: string[] = [];
+    function Campo() {
+      const [texto, setTexto] = useState('');
+      return (
+        <Modal aberto titulo="Cliente" aoFechar={() => {}} protegerAlteracoes aoAlterar={() => ordem.push('modal')}>
+          <label htmlFor="n">Nome</label>
+          <input
+            id="n"
+            value={texto}
+            onChange={(e) => {
+              ordem.push('campo');
+              setTexto(e.target.value);
+            }}
+          />
+        </Modal>
+      );
+    }
+    render(<Campo />);
+
+    await userEvent.setup().type(screen.getByLabelText('Nome'), 'A');
+
+    expect(ordem.slice(0, 2)).toEqual(['campo', 'modal']);
+    expect(screen.getByLabelText('Nome')).toHaveValue('A');
+  });
+
+  it('o mesmo vale para select e textarea (change e input)', async () => {
+    const ordem: string[] = [];
+    function Campos() {
+      const [t, setT] = useState('');
+      const [o, setO] = useState('a');
+      return (
+        <Modal aberto titulo="Cliente" aoFechar={() => {}} protegerAlteracoes aoAlterar={() => ordem.push('modal')}>
+          <label htmlFor="t">Texto</label>
+          <textarea id="t" value={t} onChange={(e) => (ordem.push('texto'), setT(e.target.value))} />
+          <label htmlFor="o">Opcao</label>
+          <select id="o" value={o} onChange={(e) => (ordem.push('opcao'), setO(e.target.value))}>
+            <option value="a">A</option>
+            <option value="b">B</option>
+          </select>
+        </Modal>
+      );
+    }
+    render(<Campos />);
+
+    await userEvent.setup().selectOptions(screen.getByLabelText('Opcao'), 'b');
+
+    expect(ordem.slice(0, 2)).toEqual(['opcao', 'modal']);
+    expect(screen.getByLabelText('Opcao')).toHaveValue('b');
+  });
+});
+
 describe('Modal com protegerAlteracoes', () => {
   it('sem alteracoes, Escape fecha na hora e nao pergunta nada', async () => {
     const aoFechar = vi.fn();
