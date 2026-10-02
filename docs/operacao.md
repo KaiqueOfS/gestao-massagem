@@ -130,17 +130,25 @@ SELECT a.id AS sessao_a, b.id AS sessao_b, a.data,
   FROM agendamentos a
   JOIN agendamentos b
     ON a.id < b.id
-   AND a.data = b.data
    AND a.status <> 'CANCELADO'
    AND b.status <> 'CANCELADO'
    AND tsrange(a.data + a.hora, a.data + a.hora + a.duracao * INTERVAL '1 minute', '[)')
     && tsrange(b.data + b.hora, b.data + b.hora + b.duracao * INTERVAL '1 minute', '[)');
 ```
 
-- **Nenhuma linha:** pode publicar.
+- **Nenhuma linha:** pode publicar. A consulta tem a mesma semântica da restrição (inclusive sessões
+  que atravessam a meia-noite, que a aplicação nunca criou mas um ajuste manual poderia ter criado);
+  foi testada contra pares que se sobrepõem, que apenas se encostam e que estão cancelados.
 - **Há linhas:** são sessões ativas que já se sobrepunham (só acontecia por
-  corrida). Corrija pela interface (cancele ou edite uma das duas) e rode de novo.
-  Publicar com linhas faz a migration falhar e a API não subir.
+  corrida). Se pelo menos uma estiver **agendada**, corrija pela interface (edite ou cancele) e rode de novo.
+  **Se as duas estiverem concluídas, a interface não permite alterar nenhuma** (concluída é irreversível por
+  desenho): é preciso um ajuste direto no banco, **com backup recente e decisão da terapeuta** sobre qual
+  registro está certo (por exemplo corrigir a duração ou o horário de uma delas). Não há SQL pronto de propósito:
+  alterar histórico clínico não é automatizável.
+  Publicar com linhas faz a migration falhar: o Flyway desfaz tudo (`Changes successfully rolled back`),
+  a nova versão da API **não sobe** e o banco continua intacto, na V14 — a versão anterior da API
+  segue funcionando sobre ele (testado). O Render só troca de instância depois de a nova ficar saudável?
+  **NÃO VERIFICADO**: confirme no painel como o seu plano trata um deploy que não sobe.
 
 **Voltar atrás:** as migrations não têm "down". V15 e V16 são aditivas (uma
 restrição e uma coluna opcional); a versão anterior da API continua funcionando
