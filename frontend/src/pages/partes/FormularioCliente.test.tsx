@@ -70,12 +70,12 @@ describe('FormularioCliente: validacao e homonimos', () => {
     await screen.findByText(/Telefone inválido/);
 
     await usuario.clear(screen.getByLabelText(/Telefone/));
-    await usuario.type(screen.getByLabelText(/Telefone/), '(11) 98888-1234');
+    await usuario.type(screen.getByLabelText(/Telefone/), '11988881234');
     expect(screen.queryByText(/Telefone inválido/)).not.toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Cadastrar cliente' }));
 
     await waitFor(() => expect(aoSalvar).toHaveBeenCalled());
-    expect(JSON.parse(posts()[0].corpo!).telefone).toBe('(11) 98888-1234');
+    expect(JSON.parse(posts()[0].corpo!).telefone).toBe('11988881234');
   });
 
   it('telefone vazio continua sendo permitido', async () => {

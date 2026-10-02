@@ -105,7 +105,7 @@ describe('EditorProntuario: protecao contra perda de texto', () => {
     const { aoFechar } = montar();
     const campo = await screen.findByLabelText(/Queixas do paciente/);
 
-    await usuario.type(campo, 'Tensao no ombro direito ha duas semanas');
+    await usuario.type(campo, 'Tensao no ombro');
     await usuario.keyboard('{Escape}');
     expect(await screen.findByText(PERGUNTA)).toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Continuar editando' }));
@@ -116,7 +116,7 @@ describe('EditorProntuario: protecao contra perda de texto', () => {
     await usuario.click(screen.getByRole('button', { name: 'Continuar editando' }));
 
     expect(aoFechar).not.toHaveBeenCalled();
-    expect(screen.getByLabelText(/Queixas do paciente/)).toHaveValue('Tensao no ombro direito ha duas semanas');
+    expect(screen.getByLabelText(/Queixas do paciente/)).toHaveValue('Tensao no ombro');
   });
 
   it('o Cancelar do rodape tambem pergunta quando ha texto', async () => {
@@ -160,13 +160,13 @@ describe('EditorProntuario: protecao contra perda de texto', () => {
     const { aoFechar } = montar();
     const campo = await screen.findByLabelText(/Queixas do paciente/);
 
-    await usuario.type(campo, ' e agora tambem no pescoco');
+    await usuario.type(campo, ' no pescoco');
     await usuario.click(screen.getByRole('button', { name: 'Excluir' }));
     // A confirmacao de exclusao fecha o editor temporariamente; voltar atras o reabre.
     await usuario.click(await screen.findByRole('button', { name: 'Voltar' }));
 
     const campoDeNovo = await screen.findByLabelText(/Queixas do paciente/);
-    expect(campoDeNovo).toHaveValue('Dor cervical e agora tambem no pescoco');
+    expect(campoDeNovo).toHaveValue('Dor cervical no pescoco');
 
     await usuario.keyboard('{Escape}');
     expect(await screen.findByText(PERGUNTA)).toBeInTheDocument();
