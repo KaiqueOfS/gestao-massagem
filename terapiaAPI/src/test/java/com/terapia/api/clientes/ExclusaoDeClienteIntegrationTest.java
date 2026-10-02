@@ -77,7 +77,7 @@ class ExclusaoDeClienteIntegrationTest extends CenarioBase {
     void comHistoricoCompletoNadaEhApagado() throws Exception {
         criarPlano();
         criarPacote();
-        String sessao = criarAgendamentoConcluido(LocalDate.now().plusDays(2), LocalTime.of(9, 0));
+        String sessao = criarAgendamentoConcluido(LocalDate.now().minusDays(2), LocalTime.of(9, 0));
         mockMvc.perform(post("/api/prontuarios")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)

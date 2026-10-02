@@ -13,6 +13,7 @@ import org.springframework.http.MediaType;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -50,22 +51,24 @@ class FusoHorarioIntegrationTest extends CenarioBase {
         criarAgendamento(daquiAPouco.toLocalDate(), daquiAPouco.toLocalTime(), 60);
     }
 
+    /**
+     * O "ja comecou" de concluir e medido no relogio de Sao Paulo: uma sessao
+     * daqui a 3h em Sao Paulo ainda nao comecou, mesmo que a JVM estivesse em
+     * UTC (3h a frente) e achasse que ja passou.
+     */
     @Test
-    void horarioQueJaPassouNoFusoDaTerapeutaEhRecusado() throws Exception {
-        // Uma hora atras em Sao Paulo ainda e "futuro" para um relogio num
-        // fuso a oeste; tem de ser recusado mesmo assim.
-        LocalDateTime umaHoraAtras = LocalDateTime.now(SAO_PAULO)
-                .minusHours(1).truncatedTo(ChronoUnit.MINUTES);
+    void concluirUsaOAgoraDeSaoPaulo() throws Exception {
+        LocalDateTime agora = LocalDateTime.now(SAO_PAULO).truncatedTo(ChronoUnit.MINUTES);
+        org.junit.jupiter.api.Assumptions.assumeTrue(
+                agora.toLocalTime().isBefore(java.time.LocalTime.of(20, 30)));
 
-        mockMvc.perform(post("/api/agendamentos")
+        LocalDateTime daquiATresHoras = agora.plusHours(3);
+        String id = criarAgendamento(daquiATresHoras.toLocalDate(), daquiATresHoras.toLocalTime(), 30);
+
+        mockMvc.perform(patch("/api/agendamentos/" + id + "/status")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of(
-                                "clienteId", clienteId.toString(),
-                                "data", umaHoraAtras.toLocalDate().toString(),
-                                "hora", umaHoraAtras.toLocalTime().toString(),
-                                "duracao", 60,
-                                "tipoTerapia", "Liberacao Miofascial"))))
+                        .content("{\"status\":\"CONCLUIDO\"}"))
                 .andExpect(status().isUnprocessableEntity());
     }
 

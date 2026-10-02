@@ -19,6 +19,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static final String MSG_INTEGRIDADE_GENERICA =
+            "Não foi possível completar a operação: ela conflita com um dado já existente.";
+
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(RecursoNaoEncontradoException.class)
@@ -59,10 +62,83 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleIntegridadeDados(DataIntegrityViolationException ex) {
-        log.debug("Violacao de integridade do banco: {}", ex.getMessage());
+        // So o NOME da restricao vai para o log: a mensagem completa do driver traz
+        // os valores da linha (datas, horarios), que nao precisam estar em log.
+        String restricao = nomeDaRestricao(ex);
+        log.info("Violacao de integridade do banco (restricao: {})", restricao);
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ErrorResponse.of(409, "REGRA_DE_NEGOCIO_VIOLADA", mensagemDaRestricao(restricao)));
+    }
+
+    /**
+     * Perdedor de uma corrida: a checagem do servico passou para as duas
+     * requisicoes e o banco barrou a segunda. A mensagem tem de dizer o que
+     * aconteceu, nao "conflita com um dado ja existente".
+     */
+    static String mensagemDaRestricao(String restricao) {
+        if (restricao == null) {
+            return MSG_INTEGRIDADE_GENERICA;
+        }
+        return switch (restricao) {
+            case "ex_agendamentos_sem_sobreposicao", "uq_agendamentos_horario_ocupado" ->
+                    "Conflito de horário: outra sessão passou a ocupar esse horário. "
+                    + "Atualize a agenda e escolha outro horário.";
+            case "uq_lancamentos_agendamento" ->
+                    "Esta sessão já tem um lançamento financeiro registrado.";
+            case "uq_pacotes_cliente_ativo" ->
+                    "Este cliente já tem um pacote ativo. Encerre o pacote atual antes de criar outro.";
+            case "uq_prontuarios_agendamento" ->
+                    "Esta sessão já possui um prontuário registrado.";
+            default -> MSG_INTEGRIDADE_GENERICA;
+        };
+    }
+
+    private static final List<String> RESTRICOES_CONHECIDAS = List.of(
+            "ex_agendamentos_sem_sobreposicao", "uq_agendamentos_horario_ocupado",
+            "uq_lancamentos_agendamento", "uq_pacotes_cliente_ativo", "uq_prontuarios_agendamento");
+
+    /**
+     * O Hibernate informa o nome da restricao quando o driver o entrega; quando
+     * nao (caso da restricao de exclusao em algumas versoes), o nome aparece
+     * na mensagem da causa. So os nomes conhecidos sao procurados: a mensagem
+     * em si, que traz valores da linha, nunca e repassada nem logada.
+     */
+    private static String nomeDaRestricao(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause()) {
+            if (t instanceof org.hibernate.exception.ConstraintViolationException cve
+                    && cve.getConstraintName() != null) {
+                return cve.getConstraintName();
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        Throwable causa = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(ex);
+        String mensagem = causa.getMessage();
+        if (mensagem != null) {
+            for (String restricao : RESTRICOES_CONHECIDAS) {
+                if (mensagem.contains(restricao)) {
+                    return restricao;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Deadlock ou timeout de lock: duas escritas conflitantes ao mesmo tempo,
+     * e o banco abortou uma. Nao e erro do servidor — e o mesmo conflito que o
+     * usuario veria se tivesse chegado segundos depois. Nada foi gravado por
+     * esta requisicao; tentar de novo e seguro.
+     */
+    @ExceptionHandler(org.springframework.dao.PessimisticLockingFailureException.class)
+    public ResponseEntity<ErrorResponse> handleConflitoDeConcorrencia(
+            org.springframework.dao.PessimisticLockingFailureException ex) {
+        log.info("Conflito de concorrencia resolvido pelo banco ({})", ex.getClass().getSimpleName());
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(ErrorResponse.of(409, "REGRA_DE_NEGOCIO_VIOLADA",
-                        "Não foi possível completar a operação: ela conflita com um dado já existente."));
+                        "Outra alteração estava sendo feita ao mesmo tempo e esta não foi gravada. "
+                        + "Atualize a tela e tente novamente."));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

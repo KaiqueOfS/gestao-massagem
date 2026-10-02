@@ -27,8 +27,10 @@ class FaturamentoIntegrationTest extends CenarioBase {
     @Autowired PacoteRepository pacoteRepository;
 
     // Todas as sessoes do cenario caem no mesmo mes para o resumo ser previsivel.
-    private static final LocalDate DIA_1 = LocalDate.now().plusDays(1);
-    private static final LocalDate DIA_2 = LocalDate.now().plusDays(2);
+    // Sempre no mes anterior e no mesmo mes entre si: concluir exige sessao que ja comecou,
+    // e dois dias "recentes" cruzariam a virada do mes em alguns dias do calendario.
+    private static final LocalDate DIA_1 = LocalDate.now().minusMonths(1).withDayOfMonth(10);
+    private static final LocalDate DIA_2 = DIA_1.plusDays(1);
     private static final LocalTime HORA_09 = LocalTime.of(9, 0);
     private static final LocalTime HORA_14 = LocalTime.of(14, 0);
 
@@ -108,6 +110,73 @@ class FaturamentoIntegrationTest extends CenarioBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("PAGO"))
                 .andExpect(jsonPath("$.valor").value(180.00));
+    }
+
+    // -- competencia e data de pagamento (README: "O lancamento guarda a data da sessao") --
+
+    /**
+     * Exemplo real que motivou a decisao: uma sessao de ha 60 dias, paga hoje.
+     * A regra do produto e por COMPETENCIA: o valor pertence ao mes do
+     * atendimento, nao ao mes em que foi marcado como pago. O faturamento de
+     * hoje nao cresce por um pagamento atrasado; o do mes da sessao sim.
+     */
+    @Test
+    void pagamentoAtrasadoContaNoMesDaSessaoENaoNoMesDoPagamento() throws Exception {
+        LocalDate diaDaSessao = LocalDate.now().minusDays(60);
+        String sessao = criarAgendamentoConcluido(diaDaSessao, HORA_09);
+        String lancamento = criarLancamentoAvulso(sessao, "250.00", "PENDENTE");
+
+        mockMvc.perform(get("/api/faturamento/resumo?mes=" + YearMonth.from(diaDaSessao))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.aReceber").value(250.00))
+                .andExpect(jsonPath("$.recebido").value(0));
+
+        mockMvc.perform(patch("/api/lancamentos/" + lancamento + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PAGO\"}"))
+                .andExpect(status().isOk());
+
+        // O pagamento (hoje) NAO move o valor para o mes atual...
+        YearMonth mesDoPagamento = YearMonth.from(LocalDate.now());
+        mockMvc.perform(get("/api/faturamento/resumo?mes=" + mesDoPagamento)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.recebido").value(0));
+        // ...ele continua no mes da sessao, agora como recebido.
+        mockMvc.perform(get("/api/faturamento/resumo?mes=" + YearMonth.from(diaDaSessao))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.recebido").value(250.00))
+                .andExpect(jsonPath("$.aReceber").value(0));
+    }
+
+    @Test
+    void marcarComoPagoRegistraQuandoEDesmarcarLimpa() throws Exception {
+        String sessao = criarAgendamentoConcluido(DIA_1, HORA_09);
+        String lancamento = criarLancamentoAvulso(sessao, "180.00", "PENDENTE");
+
+        mockMvc.perform(get("/api/lancamentos/" + lancamento).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.pagoEm").isEmpty());
+
+        mockMvc.perform(patch("/api/lancamentos/" + lancamento + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PAGO\"}"))
+                .andExpect(jsonPath("$.pagoEm").value(LocalDate.now().toString()));
+
+        mockMvc.perform(patch("/api/lancamentos/" + lancamento + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"PENDENTE\"}"))
+                .andExpect(jsonPath("$.pagoEm").isEmpty());
+    }
+
+    @Test
+    void lancamentoCriadoJaPagoRegistraAData() throws Exception {
+        String sessao = criarAgendamentoConcluido(DIA_1, HORA_09);
+        String lancamento = criarLancamentoAvulso(sessao, "180.00", "PAGO");
+
+        mockMvc.perform(get("/api/lancamentos/" + lancamento).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.pagoEm").value(LocalDate.now().toString()));
     }
 
     // -- pacotes --------------------------------------------------------------

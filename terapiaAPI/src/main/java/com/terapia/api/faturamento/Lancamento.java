@@ -64,6 +64,14 @@ public class Lancamento {
     @Column(nullable = false)
     private LocalDate data;
 
+    /**
+     * Quando foi marcado como pago (trilha informativa; nao entra em nenhum
+     * total — ver README, "competencia"). Nulo se pendente ou se foi pago antes
+     * de este campo existir.
+     */
+    @Column(name = "pago_em")
+    private LocalDate pagoEm;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
@@ -79,12 +87,17 @@ public class Lancamento {
         this.valor = valor;
         this.formaPagamento = formaPagamento;
         this.status = status != null ? status : StatusLancamento.PENDENTE;
+        this.pagoEm = this.status == StatusLancamento.PAGO ? LocalDate.now() : null;
         this.tipo = tipo;
         this.data = agendamento.getData();
     }
 
     public void alterarStatus(StatusLancamento novo) {
+        if (novo == this.status) {
+            return;
+        }
         this.status = novo;
+        this.pagoEm = novo == StatusLancamento.PAGO ? LocalDate.now() : null;
     }
 
     public void atualizarCobranca(BigDecimal valor, FormaPagamento formaPagamento) {
@@ -101,5 +114,6 @@ public class Lancamento {
     public StatusLancamento getStatus() { return status; }
     public TipoLancamento getTipo() { return tipo; }
     public LocalDate getData() { return data; }
+    public LocalDate getPagoEm() { return pagoEm; }
     public LocalDateTime getCreatedAt() { return createdAt; }
 }

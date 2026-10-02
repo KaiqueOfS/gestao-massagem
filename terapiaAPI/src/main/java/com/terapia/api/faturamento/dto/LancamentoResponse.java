@@ -27,7 +27,9 @@ public record LancamentoResponse(
         FormaPagamento formaPagamento,
         StatusLancamento status,
         TipoLancamento tipo,
-        LocalDate data
+        LocalDate data,
+        /** Quando foi marcado como pago; nulo se pendente ou pago antes deste registro existir. */
+        LocalDate pagoEm
 ) {
     public static LancamentoResponse from(Lancamento l, Integer posicao) {
         Pacote pacote = l.getPacote();
@@ -36,6 +38,6 @@ public record LancamentoResponse(
                 l.getCliente().getNome(), l.getAgendamento().getTipoTerapia(),
                 pacote != null ? pacote.getId() : null,
                 pacote != null && posicao != null ? posicao + "/" + pacote.getTotalSessoes() : null,
-                l.getValor(), l.getFormaPagamento(), l.getStatus(), l.getTipo(), l.getData());
+                l.getValor(), l.getFormaPagamento(), l.getStatus(), l.getTipo(), l.getData(), l.getPagoEm());
     }
 }

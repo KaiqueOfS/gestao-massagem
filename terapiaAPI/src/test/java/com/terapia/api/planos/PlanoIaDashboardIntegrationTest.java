@@ -193,7 +193,7 @@ class PlanoIaDashboardIntegrationTest extends CenarioBase {
 
     @Test
     void dashboardContaSessoesConcluidasSemProntuario() throws Exception {
-        String id = criarAgendamento(AMANHA, LocalTime.of(9, 0), 60);
+        String id = criarAgendamento(HOJE.minusDays(3), LocalTime.of(9, 0), 60);
         concluir(id);
 
         mockMvc.perform(get("/api/dashboard")
@@ -208,7 +208,7 @@ class PlanoIaDashboardIntegrationTest extends CenarioBase {
 
     @Test
     void sessaoComProntuarioSaiDaListaDePendentes() throws Exception {
-        String id = criarAgendamento(AMANHA, LocalTime.of(9, 0), 60);
+        String id = criarAgendamento(HOJE.minusDays(3), LocalTime.of(9, 0), 60);
         concluir(id);
 
         mockMvc.perform(post("/api/prontuarios")
