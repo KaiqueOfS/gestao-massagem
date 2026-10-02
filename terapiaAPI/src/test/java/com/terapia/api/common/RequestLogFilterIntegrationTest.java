@@ -140,6 +140,19 @@ class RequestLogFilterIntegrationTest extends CenarioBase {
     }
 
     @Test
+    void caminhoGigantesco_EAbreviadoNoLog() throws Exception {
+        String lixo = "a".repeat(5000);
+
+        mockMvc.perform(get("/api/inexistente/" + lixo).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+
+        assertThat(eventos()).hasSize(1);
+        String mensagem = eventos().get(0).getFormattedMessage();
+        assertThat(mensagem.length()).isLessThan(RequestLogFilter.MAX_CAMINHO_NO_LOG + 80);
+        assertThat(mensagem).contains("…(+").contains("-> 404");
+    }
+
+    @Test
     void pingBemSucedidoNaoPoluiOLog() throws Exception {
         mockMvc.perform(get("/api/ping")).andExpect(status().isOk());
 
