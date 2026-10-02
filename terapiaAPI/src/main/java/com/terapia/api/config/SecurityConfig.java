@@ -70,6 +70,12 @@ public class SecurityConfig {
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("*"));
         config.setAllowCredentials(true);
+        // Sem maxAge o Spring nao envia Access-Control-Max-Age e o Chrome
+        // assume 5 s: na pratica todo pedido com Authorization/JSON repete o
+        // OPTIONS (um round trip inteiro ate o Render, ~0,2-0,45 s medidos).
+        // 1 h e seguro: o cache vale por origem+URL e so repete a mesma
+        // resposta de permissao; mudar CORS_ALLOWED_ORIGINS vale apos expirar.
+        config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
