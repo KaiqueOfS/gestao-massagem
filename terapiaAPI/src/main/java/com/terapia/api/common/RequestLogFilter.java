@@ -65,12 +65,18 @@ public class RequestLogFilter extends OncePerRequestFilter {
         }
     }
 
+    /** Caminho legitimo cabe em muito menos; o resto seria um cliente hostil enchendo o log. */
+    static final int MAX_CAMINHO_NO_LOG = 200;
+
     private void registrar(HttpServletRequest request, int status, long ms) {
-        String caminho = request.getRequestURI();
+        String bruto = request.getRequestURI();
+        String caminho = bruto.length() > MAX_CAMINHO_NO_LOG
+                ? bruto.substring(0, MAX_CAMINHO_NO_LOG) + "…(+" + (bruto.length() - MAX_CAMINHO_NO_LOG) + ")"
+                : bruto;
 
         // O keep-alive chama /api/ping a cada poucos minutos: logar cada
         // chamada enterraria o que importa. Se ele falhar, aparece.
-        if ("/api/ping".equals(caminho) && status < 400) {
+        if ("/api/ping".equals(bruto) && status < 400) {
             return;
         }
 
