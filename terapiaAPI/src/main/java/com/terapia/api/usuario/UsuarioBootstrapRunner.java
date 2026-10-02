@@ -53,6 +53,6 @@ public class UsuarioBootstrapRunner implements ApplicationRunner {
         Usuario usuario = new Usuario(bootstrapNome, bootstrapEmail, senhaHash);
         usuarioRepository.save(usuario);
 
-        log.info("Conta inicial da terapeuta criada (email: {}).", bootstrapEmail);
+        log.info("Conta inicial da terapeuta criada.");
     }
 }
