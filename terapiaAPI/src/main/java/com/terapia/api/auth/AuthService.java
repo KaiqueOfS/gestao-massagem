@@ -11,6 +11,7 @@ import com.terapia.api.usuario.Usuario;
 import com.terapia.api.usuario.UsuarioRepository;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Optional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,7 +69,15 @@ public class AuthService {
 
         Usuario usuario;
         try {
-            usuario = usuarioRepository.findByEmail(request.email())
+            Optional<Usuario> encontrado = usuarioRepository.findByEmail(request.email());
+            if (encontrado.isEmpty()) {
+                // Conta inexistente: gasta o MESMO unico BCrypt que gastaria conferindo uma
+                // senha. So aqui — se rodasse tambem quando a conta existe e a senha esta
+                // errada, essa tentativa pagaria dois BCrypts e a diferenca de tempo so
+                // trocaria de lado (AuthServiceTempoTest conta as execucoes).
+                passwordEncoder.matches(request.senha(), hashFicticio);
+            }
+            usuario = encontrado
                     .filter(u -> passwordEncoder.matches(request.senha(), u.getSenhaHash()))
                     .orElse(null);
         } catch (RuntimeException falhaDeInfraestrutura) {
@@ -77,7 +86,6 @@ public class AuthService {
         }
 
         if (usuario == null) {
-            passwordEncoder.matches(request.senha(), hashFicticio);
             // A reserva fica: e ela que conta como tentativa malsucedida.
             throw new CredenciaisInvalidasException(MSG_CREDENCIAIS_INVALIDAS);
         }
