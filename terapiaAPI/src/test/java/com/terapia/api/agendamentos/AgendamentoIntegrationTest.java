@@ -140,22 +140,109 @@ class AgendamentoIntegrationTest extends com.terapia.api.support.IntegrationTest
                 .andExpect(jsonPath("$.tipoTerapia").value("TCC"));
     }
 
+    /**
+     * Regra de produto (README, "Sessao retroativa"): uma sessao que ja
+     * aconteceu pode ser registrada, porque o prontuario precisa da data real.
+     * Recusar o passado empurrava a terapeuta a agendar no futuro so para
+     * poder concluir.
+     */
     @Test
-    void criarComDataNoPassadoRetorna422() throws Exception {
-        String body = buildBody(
-                "clienteId", clienteId.toString(),
-                "data", ONTEM.toString(),
-                "hora", HORA_10.toString(),
-                "duracao", 50,
-                "tipoTerapia", "TCC"
-        );
+    void criarComDataNoPassadoRetorna201() throws Exception {
+        mockMvc.perform(post("/api/agendamentos")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildBody(
+                                "clienteId", clienteId.toString(),
+                                "data", ONTEM.toString(),
+                                "hora", HORA_10.toString(),
+                                "duracao", 50,
+                                "tipoTerapia", "TCC")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("AGENDADO"))
+                .andExpect(jsonPath("$.data").value(ONTEM.toString()));
+    }
+
+    @Test
+    void anoDigitadoErradoRetorna422() throws Exception {
+        for (String data : new String[] {"1999-12-31", LocalDate.now().plusYears(6).toString()}) {
+            mockMvc.perform(post("/api/agendamentos")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(buildBody(
+                                    "clienteId", clienteId.toString(),
+                                    "data", data,
+                                    "hora", HORA_10.toString(),
+                                    "duracao", 50,
+                                    "tipoTerapia", "TCC")))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error").value("OPERACAO_INVALIDA"));
+        }
+    }
+
+    @Test
+    void naoConcluiSessaoQueAindaNaoComecou() throws Exception {
+        String id = criarAgendamento(AMANHA, HORA_10);
+
+        mockMvc.perform(patch("/api/agendamentos/" + id + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildBody("status", "CONCLUIDO")))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("ainda não começou")));
+
+        // E a sessao continua AGENDADA: a recusa nao muda nada.
+        mockMvc.perform(get("/api/agendamentos/" + id).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.status").value("AGENDADO"));
+    }
+
+    @Test
+    void sessaoDeHojeSoConcluiDepoisDoHorarioDeInicio() throws Exception {
+        LocalDate hoje = LocalDate.now();
+        // 00:00 de hoje ja comecou em qualquer hora do dia; 22:00 so "ainda nao
+        // comecou" ate 22:00 — por isso o segundo caso se aplica antes desse horario.
+        String jaComecou = criarAgendamento(hoje, LocalTime.of(0, 0));
+        mockMvc.perform(patch("/api/agendamentos/" + jaComecou + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildBody("status", "CONCLUIDO")))
+                .andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assumptions.assumeTrue(LocalTime.now().isBefore(LocalTime.of(21, 59)));
+        String aindaNao = criarAgendamento(hoje, LocalTime.of(22, 0));
+        mockMvc.perform(patch("/api/agendamentos/" + aindaNao + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildBody("status", "CONCLUIDO")))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void cancelarSessaoFuturaContinuaPermitido() throws Exception {
+        String id = criarAgendamento(AMANHA, HORA_10);
+
+        mockMvc.perform(patch("/api/agendamentos/" + id + "/status")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(buildBody("status", "CANCELADO")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELADO"));
+    }
+
+    @Test
+    void sessaoNoPassadoTambemNaoPodeSobreporOutra() throws Exception {
+        criarAgendamento(ONTEM, HORA_10);
 
         mockMvc.perform(post("/api/agendamentos")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isUnprocessableEntity())
-                .andExpect(jsonPath("$.error").value("OPERACAO_INVALIDA"));
+                        .content(buildBody(
+                                "clienteId", clienteId.toString(),
+                                "data", ONTEM.toString(),
+                                "hora", "10:30:00",
+                                "duracao", 30,
+                                "tipoTerapia", "TCC")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("das 10:00 às 10:50")));
     }
 
     @Test
@@ -261,8 +348,8 @@ class AgendamentoIntegrationTest extends com.terapia.api.support.IntegrationTest
 
     @Test
     void filtrarPorDataEStatusCombinados() throws Exception {
-        String id = criarAgendamento(AMANHA, HORA_10);
-        criarAgendamento(AMANHA, HORA_14);
+        String id = criarAgendamento(ONTEM, HORA_10);
+        criarAgendamento(ONTEM, HORA_14);
 
         // conclui o primeiro
         mockMvc.perform(patch("/api/agendamentos/" + id + "/status")
@@ -271,7 +358,7 @@ class AgendamentoIntegrationTest extends com.terapia.api.support.IntegrationTest
                         .content(buildBody("status", "CONCLUIDO")))
                 .andExpect(status().isOk());
 
-        mockMvc.perform(get("/api/agendamentos?data=" + AMANHA + "&status=AGENDADO")
+        mockMvc.perform(get("/api/agendamentos?data=" + ONTEM + "&status=AGENDADO")
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
@@ -345,7 +432,7 @@ class AgendamentoIntegrationTest extends com.terapia.api.support.IntegrationTest
 
     @Test
     void alterarStatusAgendadoParaConcluidoRetorna200ComTimestamp() throws Exception {
-        String id = criarAgendamento(AMANHA, HORA_10);
+        String id = criarAgendamento(ONTEM, HORA_10);
 
         mockMvc.perform(patch("/api/agendamentos/" + id + "/status")
                         .header("Authorization", "Bearer " + token)
@@ -373,7 +460,7 @@ class AgendamentoIntegrationTest extends com.terapia.api.support.IntegrationTest
 
     @Test
     void alterarStatusConcluidoParaAgendadoRetorna422() throws Exception {
-        String id = criarAgendamento(AMANHA, HORA_10);
+        String id = criarAgendamento(ONTEM, HORA_10);
 
         mockMvc.perform(patch("/api/agendamentos/" + id + "/status")
                         .header("Authorization", "Bearer " + token)
@@ -424,7 +511,7 @@ class AgendamentoIntegrationTest extends com.terapia.api.support.IntegrationTest
 
     @Test
     void deletarAgendamentoConcluidoRetorna422() throws Exception {
-        String id = criarAgendamento(AMANHA, HORA_10);
+        String id = criarAgendamento(ONTEM, HORA_10);
 
         mockMvc.perform(patch("/api/agendamentos/" + id + "/status")
                         .header("Authorization", "Bearer " + token)

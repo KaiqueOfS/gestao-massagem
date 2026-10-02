@@ -45,6 +45,23 @@ public interface AgendamentoRepository extends JpaRepository<Agendamento, UUID> 
             """)
     List<Agendamento> findOcupandoHorarioNaData(@Param("data") LocalDate data);
 
+    /**
+     * Serializa as escritas da agenda dentro da transacao (lock consultivo do
+     * Postgres, liberado no commit ou rollback).
+     *
+     * A checagem de sobreposicao do servico le as sessoes do dia e decide; sem
+     * isto, duas requisicoes simultaneas liam o mesmo estado e passavam as
+     * duas. A restricao de exclusao (V15) barra a segunda, mas o Postgres a
+     * resolve com um deadlock quando as duas escrevem ao mesmo tempo — e o
+     * perdedor virava erro 500. Com o lock, a segunda requisicao espera a
+     * primeira terminar, ENXERGA a sessao dela e recebe o 409 normal com a
+     * mensagem de conflito. A restricao continua como segunda defesa.
+     *
+     * Custo irrelevante: ha uma terapeuta, e escrita na agenda e rara.
+     */
+    @Query(value = "SELECT count(*) FROM (SELECT pg_advisory_xact_lock(4157001)) travado", nativeQuery = true)
+    long travarAgenda();
+
     boolean existsByClienteId(UUID clienteId);
 
     @Query("""

@@ -24,7 +24,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Autowired ProntuarioRepository prontuarioRepository;
 
-    private static final LocalDate AMANHA = LocalDate.now().plusDays(1);
+    private static final LocalDate DIA_DA_SESSAO = LocalDate.now().minusDays(10); // concluir exige que a sessao ja tenha comecado
     private static final LocalTime HORA_09 = LocalTime.of(9, 0);
     private static final LocalTime HORA_11 = LocalTime.of(11, 0);
 
@@ -37,7 +37,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void registrarProntuarioDeSessaoConcluidaRetorna201() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
 
         mockMvc.perform(post("/api/prontuarios")
                         .header("Authorization", "Bearer " + token)
@@ -54,7 +54,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void registrarProntuarioDeSessaoAindaAgendadaRetorna422() throws Exception {
-        String agendamentoId = criarAgendamento(AMANHA, HORA_09, 60);
+        String agendamentoId = criarAgendamento(DIA_DA_SESSAO, HORA_09, 60);
 
         mockMvc.perform(post("/api/prontuarios")
                         .header("Authorization", "Bearer " + token)
@@ -66,7 +66,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void segundoProntuarioParaMesmaSessaoRetorna409() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
         criarProntuario(agendamentoId, "Primeira anotacao");
 
         mockMvc.perform(post("/api/prontuarios")
@@ -88,7 +88,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void textoClinicoAcimaDoLimiteRetorna400() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
 
         mockMvc.perform(post("/api/prontuarios")
                         .header("Authorization", "Bearer " + token)
@@ -102,7 +102,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void buscarProntuarioPelaSessaoRetornaRegistro() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
         criarProntuario(agendamentoId, "Tensao cervical");
 
         mockMvc.perform(get("/api/agendamentos/" + agendamentoId + "/prontuario")
@@ -113,7 +113,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void sessaoSemProntuarioRetorna404() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
 
         mockMvc.perform(get("/api/agendamentos/" + agendamentoId + "/prontuario")
                         .header("Authorization", "Bearer " + token))
@@ -122,7 +122,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void atualizarProntuarioAlteraRegistro() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
         String prontuarioId = criarProntuario(agendamentoId, "Queixa inicial");
 
         Map<String, Object> dados = new LinkedHashMap<>();
@@ -140,8 +140,8 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void historicoDoClienteVemDoMaisRecenteParaOMaisAntigo() throws Exception {
-        String antiga = criarAgendamentoConcluido(AMANHA, HORA_09);
-        String recente = criarAgendamentoConcluido(AMANHA.plusDays(3), HORA_11);
+        String antiga = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
+        String recente = criarAgendamentoConcluido(DIA_DA_SESSAO.plusDays(3), HORA_11);
         criarProntuario(antiga, "Sessao antiga");
         criarProntuario(recente, "Sessao recente");
 
@@ -163,7 +163,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void excluirProntuarioRemoveRegistro() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
         String prontuarioId = criarProntuario(agendamentoId, "Registro a remover");
 
         mockMvc.perform(delete("/api/prontuarios/" + prontuarioId)
@@ -179,7 +179,7 @@ class ProntuarioIntegrationTest extends CenarioBase {
 
     @Test
     void semTokenNenhumDadoClinicoEhExposto() throws Exception {
-        String agendamentoId = criarAgendamentoConcluido(AMANHA, HORA_09);
+        String agendamentoId = criarAgendamentoConcluido(DIA_DA_SESSAO, HORA_09);
         String prontuarioId = criarProntuario(agendamentoId, "Conteudo sensivel");
 
         mockMvc.perform(get("/api/prontuarios/" + prontuarioId))

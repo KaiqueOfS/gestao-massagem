@@ -10,7 +10,9 @@ import com.terapia.api.common.exception.OperacaoInvalidaException;
 import com.terapia.api.common.exception.RecursoNaoEncontradoException;
 import com.terapia.api.common.exception.RegraDeNegocioException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class AgendamentoService {
 
     private static final int MINUTOS_EM_UM_DIA = 24 * 60;
+
+    // Limites de sanidade, nao de negocio: pegam o ano digitado errado (2062,
+    // 1926) sem impedir o registro de uma sessao que realmente aconteceu.
+    private static final LocalDate DATA_MINIMA = LocalDate.of(2000, 1, 1);
+    private static final int ANOS_A_FRENTE = 5;
 
     private final AgendamentoRepository agendamentoRepository;
     private final ClienteRepository clienteRepository;
@@ -58,7 +65,8 @@ public class AgendamentoService {
 
     @Transactional
     public AgendamentoResponse criar(CriarAgendamentoRequest req) {
-        validarDataHoraFutura(req.data(), req.hora());
+        validarDataRazoavel(req.data());
+        agendamentoRepository.travarAgenda();
         validarSemSobreposicao(req.data(), req.hora(), req.duracao(), null);
 
         Cliente cliente = clienteRepository.findById(req.clienteId())
@@ -85,7 +93,8 @@ public class AgendamentoService {
                     "Somente agendamentos com status AGENDADO podem ser editados.");
         }
 
-        validarDataHoraFutura(req.data(), req.hora());
+        validarDataRazoavel(req.data());
+        agendamentoRepository.travarAgenda();
         validarSemSobreposicao(req.data(), req.hora(), req.duracao(), id);
 
         Cliente cliente = clienteRepository.findById(req.clienteId())
@@ -115,6 +124,7 @@ public class AgendamentoService {
         }
 
         if (novo == StatusAgendamento.CONCLUIDO) {
+            validarJaComecou(agendamento);
             agendamento.concluir();
         } else {
             agendamento.cancelar();
@@ -165,8 +175,8 @@ public class AgendamentoService {
 
             if (inicioNovo < fimExistente && inicioExistente < fimNovo) {
                 throw new RegraDeNegocioException(
-                        "Conflito de horário: já existe uma sessão das " + existente.getHora()
-                        + " as " + formatarMinutos(fimExistente) + " neste dia.");
+                        "Conflito de horário: já existe uma sessão das " + formatarMinutos(inicioExistente)
+                        + " às " + formatarMinutos(fimExistente) + " neste dia.");
             }
         }
     }
@@ -179,17 +189,43 @@ public class AgendamentoService {
         return String.format("%02d:%02d", (minutos / 60) % 24, minutos % 60);
     }
 
-    private void validarDataHoraFutura(LocalDate data, LocalTime hora) {
-        if (data.atTime(hora).isBefore(java.time.LocalDateTime.now())) {
+    /**
+     * Sessao que ja aconteceu pode ser registrada: o prontuario e o registro
+     * clinico do que de fato ocorreu, e a data dele tem de ser a real. Recusar
+     * o passado empurrava a terapeuta a agendar para o futuro so para poder
+     * concluir — e o prontuario nascia com a data errada. O que protege contra
+     * erro de digitacao e o intervalo de sanidade abaixo, nao o relogio.
+     */
+    private void validarDataRazoavel(LocalDate data) {
+        if (data.isBefore(DATA_MINIMA) || data.isAfter(LocalDate.now().plusYears(ANOS_A_FRENTE))) {
             throw new OperacaoInvalidaException(
-                    "Não é possível agendar para uma data e hora no passado.");
+                    "Data fora do intervalo aceito (de 2000 até " + ANOS_A_FRENTE
+                    + " anos à frente). Confira o ano.");
         }
+    }
+
+    /**
+     * Concluir e declarar que a sessao aconteceu; antes do horario de inicio
+     * isso ainda nao e verdade. O momento de comparacao e o "agora" de Sao
+     * Paulo (ver TerapiaApiApplication).
+     */
+    private void validarJaComecou(Agendamento agendamento) {
+        LocalDateTime inicio = agendamento.getData().atTime(agendamento.getHora());
+        if (inicio.isAfter(LocalDateTime.now())) {
+            throw new OperacaoInvalidaException(
+                    "Esta sessão ainda não começou (" + formatarDataHora(inicio)
+                    + "). Só é possível concluí-la a partir do horário de início.");
+        }
+    }
+
+    private String formatarDataHora(LocalDateTime dataHora) {
+        return DateTimeFormatter.ofPattern("dd/MM/yyyy 'às' HH:mm").format(dataHora);
     }
 
     private String rotulo(StatusAgendamento status) {
         return switch (status) {
             case AGENDADO -> "agendada";
-            case CONCLUIDO -> "concluida";
+            case CONCLUIDO -> "concluída";
             case CANCELADO -> "cancelada";
         };
     }

@@ -80,10 +80,10 @@ class AgendaConflitoIntegrationTest extends CenarioBase {
 
     @Test
     void sessaoConcluidaContinuaOcupandoOHorario() throws Exception {
-        String id = criarAgendamento(AMANHA, LocalTime.of(9, 0), 60);
+        String id = criarAgendamento(AMANHA.minusDays(4), LocalTime.of(9, 0), 60);
         concluir(id);
 
-        tentarCriar(AMANHA, LocalTime.of(9, 30), 60)
+        tentarCriar(AMANHA.minusDays(4), LocalTime.of(9, 30), 60)
                 .andExpect(status().isConflict());
     }
 
@@ -146,12 +146,12 @@ class AgendaConflitoIntegrationTest extends CenarioBase {
 
     @Test
     void sessaoConcluidaNaoPodeMaisSerEditada() throws Exception {
-        String id = criarAgendamento(AMANHA, LocalTime.of(9, 0), 60);
+        String id = criarAgendamento(AMANHA.minusDays(4), LocalTime.of(9, 0), 60);
         concluir(id);
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("clienteId", clienteId.toString());
-        body.put("data", AMANHA.toString());
+        body.put("data", AMANHA.minusDays(4).toString());
         body.put("hora", "11:00:00");
         body.put("duracao", 60);
         body.put("tipoTerapia", "Outra terapia");
