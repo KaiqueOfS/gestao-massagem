@@ -39,6 +39,14 @@ public class AuthService {
     private final JwtService jwtService;
     private final LoginRateLimiter rateLimiter;
 
+    /**
+     * Hash descartavel para igualar o custo de "e-mail inexistente" ao de "senha
+     * errada". Sem isto o BCrypt so rodava quando a conta existia, e a diferenca
+     * de tempo (dezenas a centenas de ms) entregava quais e-mails estao
+     * cadastrados, apesar da mensagem de erro identica.
+     */
+    private final String hashFicticio;
+
     public AuthService(UsuarioRepository usuarioRepository,
             RefreshTokenRepository refreshTokenRepository,
             PasswordEncoder passwordEncoder,
@@ -49,6 +57,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.rateLimiter = rateLimiter;
+        this.hashFicticio = passwordEncoder.encode(java.util.UUID.randomUUID().toString());
     }
 
     @Transactional
@@ -68,6 +77,7 @@ public class AuthService {
         }
 
         if (usuario == null) {
+            passwordEncoder.matches(request.senha(), hashFicticio);
             // A reserva fica: e ela que conta como tentativa malsucedida.
             throw new CredenciaisInvalidasException(MSG_CREDENCIAIS_INVALIDAS);
         }

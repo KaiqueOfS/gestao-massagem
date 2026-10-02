@@ -3,6 +3,7 @@ package com.terapia.api.config;
 import com.terapia.api.auth.JwtAuthenticationFilter;
 import com.terapia.api.auth.JwtService;
 import com.terapia.api.auth.RestAuthenticationEntryPoint;
+import com.terapia.api.common.RequestLogFilter;
 import com.terapia.api.usuario.UsuarioRepository;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
@@ -76,6 +77,10 @@ public class SecurityConfig {
         // 1 h e seguro: o cache vale por origem+URL e so repete a mesma
         // resposta de permissao; mudar CORS_ALLOWED_ORIGINS vale apos expirar.
         config.setMaxAge(3600L);
+        // O navegador so deixa o JavaScript ler cabecalhos listados aqui. O
+        // X-Request-Id permite a tela mostrar o codigo do erro para a terapeuta
+        // informar, e o suporte achar a requisicao no log.
+        config.setExposedHeaders(List.of(RequestLogFilter.CABECALHO));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

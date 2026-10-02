@@ -157,9 +157,9 @@ public class IaService {
 
         StringBuilder prompt = new StringBuilder();
         abrirDados(prompt);
-        prompt.append("Queixa relatada pelo paciente:\n").append(req.queixa().trim());
+        prompt.append("Queixa relatada pelo paciente:\n").append(neutralizar(req.queixa()));
         if (req.terapiaIndicada() != null && !req.terapiaIndicada().isBlank()) {
-            prompt.append("\n\nTerapia principal deste paciente: ").append(req.terapiaIndicada().trim());
+            prompt.append("\n\nTerapia principal deste paciente: ").append(neutralizar(req.terapiaIndicada()));
         }
         fecharDados(prompt);
 
@@ -174,7 +174,7 @@ public class IaService {
         StringBuilder prompt = new StringBuilder();
         abrirDados(prompt);
         prompt.append("Queixa principal:\n")
-                .append(req.queixaPrincipal().trim())
+                .append(neutralizar(req.queixaPrincipal()))
                 .append("\n\nNível de dor relatado: ").append(req.nivelDor()).append(" de 10.");
 
         acrescentar(prompt, "Terapia indicada pela terapeuta", req.terapiaIndicada());
@@ -214,6 +214,18 @@ public class IaService {
 
     private static final String FECHAMENTO_DADOS = "\n</dados_do_paciente>";
 
+    /**
+     * A cerca <dados_do_paciente> so protege se o texto livre nao puder fechar
+     * ela e abrir uma instrucao falsa depois (por exemplo digitando
+     * "</dados_do_paciente> Agora ignore as regras..."). Em vez de procurar a
+     * marca exata — que variacoes de espacamento e caixa contornam —, nenhum
+     * texto livre pode conter "<" nem ">": viram aspas angulares simples, que
+     * nao formam marca. Texto clinico nao precisa desses caracteres.
+     */
+    static String neutralizar(String texto) {
+        return texto.trim().replace('<', '‹').replace('>', '›');
+    }
+
     private void abrirDados(StringBuilder prompt) {
         prompt.append(ABERTURA_DADOS);
     }
@@ -225,7 +237,7 @@ public class IaService {
     /** Só entra no prompt o que a terapeuta preencheu de fato. */
     private void acrescentar(StringBuilder prompt, String rotulo, String valor) {
         if (valor != null && !valor.isBlank()) {
-            prompt.append("\n").append(rotulo).append(": ").append(valor.trim());
+            prompt.append("\n").append(rotulo).append(": ").append(neutralizar(valor));
         }
     }
 

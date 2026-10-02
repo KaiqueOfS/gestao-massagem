@@ -92,6 +92,9 @@ ia:
   max-chamadas-por-hora: ${IA_MAX_CHAMADAS_POR_HORA:60}
 
 logging:
+  # Todo log de uma requisicao leva o id dela (RequestLogFilter): rid vazio fora de requisicao.
+  pattern:
+    level: "%5p [%X{rid:-}]"
   level:
     com.terapia.api: ${LOG_LEVEL:INFO}
     # Conteudo de prontuario e plano nunca deve aparecer em log. Manter o
