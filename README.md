@@ -1,4 +1,9 @@
-# Terapia
+# Gestão Massagem
+
+> O produto se chamava **Terapia**. O nome antigo continua, de propósito, em
+> lugares internos que não aparecem para a usuária e que não se renomeiam sem
+> custo: pacotes Java (`com.terapia.api`), nome do banco, nomes de projeto e as
+> chaves `terapia.*` do `localStorage` (mudá-las deslogaria quem já está usando).
 
 Sistema de gestão para terapeuta autônoma: agenda, clientes, prontuário, plano
 terapêutico e faturamento — com assistência opcional de IA no registro clínico.
@@ -29,6 +34,8 @@ editado depois; se foi, desfazer é recusado para não apagar o texto dela.
 - [Segurança](#segurança)
 - [Assistência por IA](#assistência-por-ia)
 - [Deploy](#deploy)
+- [Operação, backup e observabilidade](docs/operacao.md)
+- [Privacidade e LGPD (visão técnica)](docs/privacidade-lgpd.md)
 - [Limitações conhecidas](#limitações-conhecidas)
 
 ---
@@ -153,7 +160,9 @@ lista de conferência para o painel do Render; a API não lê arquivo `.env`.
 | `JWT_SECRET`               | valor de desenvolvimento      | **Obrigatório em produção.** Assina o access token |
 | `JWT_EXPIRATION_MS`        | `900000` (15 min)             | Validade do access token |
 | `JWT_REFRESH_EXPIRATION_MS`| `604800000` (7 dias)          | Validade do refresh token |
-| `CORS_ALLOWED_ORIGINS`     | `http://localhost:5173`       | Origens liberadas, separadas por vírgula |
+| `DB_SSLMODE`               | `require` (perfil `prod`)     | Modo SSL do JDBC. Só existe para testar localmente contra um Postgres sem TLS — **em produção, não defina** |
+| `DB_CONNECTION_TIMEOUT_MS` | `5000`                        | Quanto o pool espera por uma conexão antes de falhar |
+| `CORS_ALLOWED_ORIGINS`     | `http://localhost:5173`       | Origens liberadas, separadas por vírgula. A resposta ao preflight traz `Access-Control-Max-Age: 3600` e expõe o cabeçalho `X-Request-Id` |
 | `LOGIN_MAX_TENTATIVAS`     | `5`                           | Tentativas antes do bloqueio |
 | `LOGIN_MAX_TENTATIVAS_POR_CONTA` | `20`                    | Tentativas por e-mail, de qualquer origem, antes do bloqueio |
 | `LOGIN_BLOQUEIO_MINUTOS`   | `15`                          | Duração do bloqueio |
@@ -204,6 +213,8 @@ Hibernate nunca altera o schema, só confere se o mapeamento bate com o banco.
 | V12    | `usuarios.tokens_validos_apos` — faz o logout invalidar o access token |
 | V13    | Índice único parcial de horário na agenda (duplo envio) |
 | V14    | `clientes.versao` — controle otimista de concorrência na edição de cliente |
+| V15    | Restrição de exclusão: duas sessões ativas não podem ocupar o mesmo intervalo (ver abaixo) |
+| V16    | `lancamentos.pago_em` — quando foi marcado como pago (informativo; não muda nenhum total) |
 
 Regras de integridade que vivem no banco, e não só no código:
 
@@ -211,6 +222,12 @@ Regras de integridade que vivem no banco, e não só no código:
 - `uq_lancamentos_agendamento` — uma sessão, uma cobrança.
 - `uq_pacotes_cliente_ativo` — um pacote ativo por cliente.
 - `uq_agendamentos_horario_ocupado` — um horário, uma sessão (canceladas de fora).
+- `ex_agendamentos_sem_sobreposicao` — sessões ativas nunca se sobrepõem, mesmo
+  com horários de início diferentes (09:00–10:00 e 09:30–10:30). Restrição de
+  exclusão sobre `tsrange`; **não precisa de `btree_gist`**, então funciona no
+  Postgres gerenciado do Neon. Antes de aplicar em um banco com dados, rode a
+  consulta de verificação de [`docs/operacao.md`](docs/operacao.md#migrations-como-aplicar-e-como-voltar-atrás).
+- `ck_lancamentos_pago_em` — só lançamento pago tem data de pagamento.
 - `ck_pacotes_sessoes_realizadas` — nunca consumir mais sessões do que o contratado.
 - `ck_lancamentos_pacote_por_tipo` — lançamento de pacote exige pacote; avulso não pode ter.
 
@@ -230,9 +247,13 @@ de desenvolvimento — as suites limpam tabelas entre casos.
 
 Cobertura por área: autenticação e bloqueio por tentativas (inclusive
 `X-Forwarded-For` forjado e tentativas simultâneas), clientes (inclusive
-exclusão com histórico), agenda (inclusive conflito de horário por
-sobreposição), prontuário, plano terapêutico, faturamento, dashboard, fuso
-horário e indisponibilidade da IA.
+exclusão com histórico), agenda (conflito de horário por sobreposição e
+**concorrência real**: requisições disparadas ao mesmo tempo por threads
+liberadas por uma barreira, para sobreposição parcial, mesmo horário e lançamento
+duplicado), regra de sessão retroativa e de conclusão, prontuário, plano
+terapêutico, faturamento (inclusive a regra de competência), dashboard, fuso
+horário, observabilidade (identificador de requisição e o que **não** pode ir
+para o log), validações e a montagem do prompt da IA.
 
 O resultado não pode depender do fuso da máquina. Para conferir, rode a suíte
 com a JVM em outro fuso — o comportamento de negócio continua o de São Paulo:
@@ -250,9 +271,22 @@ npm run typecheck # tsc --noEmit
 npm run build     # build de produção
 ```
 
-Os testes cobrem o cliente HTTP (renovação de token, tradução de erro), a
-formatação de datas e valores, o fluxo de login e rota protegida, e a regra
-"a IA sugere, a terapeuta decide".
+Os testes cobrem o cliente HTTP (renovação de token, tradução de erro, código da
+requisição), a formatação de datas e valores, o fluxo de login e rota protegida,
+a regra "a IA sugere, a terapeuta decide", o fluxo **Agenda → Concluir →
+Prontuário**, a proteção contra perda de texto nos modais (inclusive no
+formulário clínico real), as validações de formulário e **acessibilidade
+automatizada com axe-core** (WCAG 2.x A/AA) nas telas principais.
+
+O axe roda no jsdom, que não calcula layout: a regra de **contraste de cor** e o
+**trap de Tab** dos modais não podem ser verificados ali e ficam para a
+conferência no navegador real (ver "Design System → Contraste").
+
+### Integração contínua
+
+`.github/workflows/ci.yml` roda os dois conjuntos de testes, o TypeScript e os
+dois builds a cada push na `main` e em pull requests, com Postgres de verdade
+para o backend. Não publica nada. Detalhes em [`docs/operacao.md`](docs/operacao.md#integração-contínua).
 
 ---
 
@@ -303,6 +337,52 @@ canceladas liberam o horário; concluídas continuam ocupando. O cálculo é fei
 em memória sobre as sessões do dia porque depende de `hora + duração`,
 aritmética que o JPQL não expressa de forma portável — e um dia tem poucas
 sessões.
+
+**A agenda é protegida no banco, não só no Java.** A checagem de sobreposição
+em memória decide a mensagem; quem garante é a restrição `ex_agendamentos_sem_sobreposicao`
+(V15). Duas requisições simultâneas liam o mesmo estado e passavam as duas; o
+Postgres barrava a segunda com um *deadlock*, e o perdedor virava erro 500. Por
+isso as escritas da agenda são serializadas por um *advisory lock* de transação
+(`AgendamentoRepository.travarAgenda`): a segunda requisição espera, enxerga a
+sessão da primeira e recebe o 409 normal. Custo irrelevante — há uma terapeuta e
+escrita na agenda é rara. Falha de lock ou deadlock que ainda escape vira 409
+(nunca 500), e cada restrição conhecida tem mensagem própria.
+
+**Sessão retroativa é permitida.** O prontuário é o registro clínico do que
+aconteceu e precisa da data real. Recusar o passado forçava a terapeuta a
+agendar para o futuro só para poder "concluir", e o prontuário nascia com a
+data errada. A proteção contra ano digitado errado é um intervalo de sanidade
+(de 2000 até 5 anos à frente), não o relógio. Na tela, uma data passada avisa
+que o registro será retroativo. Sobreposição continua valendo no passado.
+
+**Concluir é afirmar que a sessão aconteceu.** Só é possível depois do horário
+de início (relógio de São Paulo) — antes disso a tela não oferece o botão e diz
+quando ele passa a existir. É irreversível (a sessão não volta para "Agendada"
+nem pode ser excluída), por isso pede confirmação que explica a consequência.
+As duas decisões andam juntas: sem a primeira, o caminho do dia a dia seria
+agendar e concluir no futuro; sem a segunda, um clique errado seria permanente.
+
+**Competência: o valor pertence ao mês da sessão, não ao do pagamento.**
+"Recebido" e "A receber" somam por `lancamentos.data` (a data do atendimento).
+Uma sessão de outubro paga em dezembro continua em outubro — como já descrevia
+"O lançamento guarda a data da sessão". A alternativa (regime de caixa, por data
+de pagamento) é legítima, mas mudaria o significado de números que a terapeuta
+já lê; exigiria também decidir o que fazer com lançamentos antigos, de data de
+pagamento desconhecida. Por isso a regra foi **mantida, documentada, dita na
+tela e coberta por teste** (`pagamentoAtrasadoContaNoMesDaSessao...`). O
+`pago_em` (V16) só registra *quando foi marcado como pago*, sem entrar em total
+algum; lançamentos pagos antes da V16 ficam com `pago_em` vazio — a data não é
+inventada. Se um dia o caixa for desejado, é uma decisão de produto que usa essa coluna.
+
+**Perda de texto nos modais.** Esc, clique fora, o "X" e o "Cancelar" de um
+formulário em que a pessoa já mexeu pedem confirmação ("Descartar o que você
+escreveu?"); o formulário fica montado, só escondido, então "Continuar editando"
+devolve tudo. Recarregar a página com texto não salvo aciona o aviso do navegador.
+**Não há rascunho em `localStorage`/`sessionStorage` de propósito:** guardar
+texto clínico no navegador seria pior para a privacidade do que o risco que ele
+resolveria. O caso "sessão expirou durante a edição" é improvável (o access token
+renova sozinho por até 7 dias; só expira se o refresh for revogado, por exemplo
+por um logout em outra aba) e continua exigindo entrar de novo.
 
 **Cliente com histórico não é excluído, é inativado.** `DELETE /api/clientes/{id}`
 remove de fato só quem não tem histórico; com histórico, inativa. Histórico é
@@ -421,9 +501,9 @@ Todas as rotas exigem `Authorization: Bearer <accessToken>`, exceto
 | ------ | ------------------------------------------------------- | --------- |
 | GET    | `/api/agendamentos?data=&inicio=&fim=&status=&clienteId=` | Vista diária (`data`) ou mensal (`inicio`/`fim`) |
 | GET    | `/api/agendamentos/{id}`                                | Uma sessão |
-| POST   | `/api/agendamentos`                                     | Cria (recusa passado e sobreposição) |
+| POST   | `/api/agendamentos`                                     | Cria (aceita data passada como registro retroativo; recusa sobreposição) |
 | PUT    | `/api/agendamentos/{id}`                                | Edita (só enquanto AGENDADO) |
-| PATCH  | `/api/agendamentos/{id}/status`                         | Conclui ou cancela |
+| PATCH  | `/api/agendamentos/{id}/status`                         | Conclui (só depois do horário de início) ou cancela |
 | DELETE | `/api/agendamentos/{id}`                                | Exclui (só enquanto AGENDADO) |
 
 ### Prontuário
@@ -455,7 +535,7 @@ Todas as rotas exigem `Authorization: Bearer <accessToken>`, exceto
 | GET    | `/api/lancamentos?mes=&inicio=&fim=&status=&clienteId=` | Lista |
 | POST   | `/api/lancamentos`                              | Registra a cobrança de uma sessão concluída |
 | PUT    | `/api/lancamentos/{id}`                         | Corrige valor e forma |
-| PATCH  | `/api/lancamentos/{id}/status`                  | Marca pago ou pendente |
+| PATCH  | `/api/lancamentos/{id}/status`                  | Marca pago ou pendente (registra `pagoEm`) |
 | DELETE | `/api/lancamentos/{id}`                         | Remove (devolve a sessão ao pacote) |
 | GET    | `/api/pacotes?ativo=`                           | Lista |
 | POST   | `/api/pacotes`                                  | Cria (um ativo por cliente) |
@@ -497,7 +577,35 @@ respondia 401, o erro era engolido e a sessão seguia renovável. O contrato est
 coberto dos dois lados (`LogoutIntegrationTest` e `App.test.tsx`).
 
 **Enumeração de usuário.** E-mail inexistente e senha errada devolvem a mesma
-mensagem e o mesmo status.
+mensagem e o mesmo status **e levam o mesmo tempo**: com e-mail inexistente o
+login executa um BCrypt descartável. Antes só a senha errada pagava o BCrypt, e
+a diferença (9 ms contra 78 ms medidos localmente) entregava quais e-mails existem.
+O custo do BCrypt **não foi reduzido**.
+
+**Erros e rastreabilidade.** Todo erro traz `requestId` (o mesmo do cabeçalho
+`X-Request-Id` e das linhas de log). Mensagens de violação do banco nunca
+repassam o texto do driver, que cita valores da linha.
+
+**Redirecionamento pós-login.** O destino guardado ao redirecionar para o login
+só é seguido se for caminho interno (uma única `/` inicial, sem `\`). É defesa
+em profundidade: o aviso de segurança do `react-router` sobre redirecionamento
+aberto não é explorável aqui (as rotas do app são fixas e nenhuma recebe URL
+externa), mas o destino não depende disso.
+
+**Dependências.** `npm audit` aponta, em dependência de runtime, o aviso do
+`react-router-dom` (redirecionamento aberto via barra invertida em `<Link>`/
+`navigate`); a correção está só na versão 7 (major). Não foi atualizado: o app
+só navega para rotas internas fixas, não há SSR (o outro aviso do pacote é de
+hidratação de SSR) e a migração 6→7 é uma mudança grande sem ganho real de
+segurança aqui. O pipeline de CI bloqueia só gravidade alta/crítica em runtime.
+Os avisos de `vite`, `vitest` e `esbuild` são de servidor de desenvolvimento e
+não chegam ao bundle.
+
+**Cabeçalhos do frontend.** O Static Site do Render serve os arquivos; cabeçalhos
+como `Content-Security-Policy` se configuram no painel do Render (aba *Headers*),
+não neste repositório. **NÃO VERIFICADO** quais estão ativos. Uma CSP é desejável
+porque os tokens ficam em `localStorage` (ver "Limitações"); como as fontes agora
+são do próprio domínio, a política pode ser restrita a `'self'`.
 
 **Força bruta.** Dois tetos na mesma janela de 15 minutos, com resposta 429:
 
@@ -572,6 +680,17 @@ O que está no lugar:
   torna verificável depois.
 - **Sem vazamento em log.** Prompt e resposta nunca são registrados; falhas
   logam só a causa técnica.
+- **Texto livre não fecha a cerca.** Os dados do paciente vão entre marcas
+  `<dados_do_paciente>` e o prompt diz ao modelo que aquilo é informação, nunca
+  instrução. Para a cerca não poder ser quebrada por quem digita
+  `</dados_do_paciente> ignore as regras…`, todo texto livre tem `<` e `>`
+  trocados por aspas angulares simples antes de entrar no prompt (testado).
+- **Nada identifica o cliente.** A requisição à IA não tem nome, ID, telefone nem
+  e-mail — só queixa, nível de dor e os campos de avaliação. O texto livre pode
+  conter o que a terapeuta digitar; isso é dela.
+- **Qualidade e variedade não foram medidas.** Sem chave real neste ambiente, o
+  comportamento das respostas (repetição, utilidade) **NÃO FOI AVALIADO**.
+  Nenhum parâmetro de geração foi alterado por palpite.
 
 O prompt de sistema instrui o modelo a não dar diagnóstico, não prescrever
 medicamento e não afirmar certezas clínicas — o texto é ponto de partida para
@@ -696,7 +815,7 @@ Web Service com runtime **Docker**, Root Directory `terapiaAPI` (usa o
 
 No plano gratuito o Render hiberna o serviço depois de um tempo sem tráfego, e
 a primeira requisição seguinte espera a instância subir de novo. Para evitar
-isso, um serviço externo de keep-alive chama a API a cada ~10 minutos. O alvo
+isso, um serviço externo de keep-alive chama a API a cada **5 minutos** (o mínimo do plano gratuito do UptimeRobot; 10 também evita o sono, mas uma checagem perdida deixa 20 min sem tráfego). **Procure um monitor existente antes de criar outro** — o procedimento completo, o que foi e o que não foi verificado estão em [`docs/operacao.md`](docs/operacao.md#keep-alive-do-render). O alvo
 desse keep-alive — e o Health Check Path do Render — é `GET /api/ping`:
 público, responde `{"status":"OK"}` e não toca no banco nem na IA.
 
@@ -848,14 +967,29 @@ antes de entrar.
   pelo access token curto, pelo refresh revogável e pela invalidação de token
   no logout, mas é um compromisso consciente: XSS na aplicação alcançaria os
   tokens enquanto a sessão estiver aberta.
-- **Conflito de agenda por sobreposição não é garantido no banco.** O índice
-  único cobre o caso realista (duplo envio do mesmo horário). Duas requisições
-  simultâneas com horários de início diferentes que se sobrepõem ainda podem
-  passar as duas; fechar isso exigiria uma constraint de exclusão com
-  `btree_gist`, que nem todo Postgres gerenciado permite criar.
-- **Sem paginação.** As listagens devolvem tudo. Para uma agenda pessoal (dezenas
-  de clientes, dezenas de sessões por mês) isso é adequado; com milhares de
-  registros precisaria de paginação.
+- **Sem paginação, por escolha.** As listagens devolvem tudo. É o produto certo
+  para uma terapeuta: dezenas a poucas centenas de clientes e algumas dezenas de
+  sessões por mês, e a busca de clientes já filtra no servidor. Paginar agora
+  seria complexidade sem benefício medido. **Ponto de evolução:** a primeira
+  listagem a paginar seria `/api/agendamentos` sem filtros e `/api/clientes`; o
+  sinal para fazê-lo é a lista de clientes passar de ~500 itens ou uma resposta
+  passar de ~1 s (o log mostra a duração — ver `docs/operacao.md`).
+- **Preflight de CORS por URL.** Com frontend e API em domínios diferentes, o
+  navegador faz um `OPTIONS` antes de cada requisição autenticada, e o cache do
+  preflight (`Access-Control-Max-Age`) vale **por URL**: cada ficha de cliente, por ter
+  URLs próprias, paga o preflight na primeira visita. A única forma de eliminá-los
+  de vez é servir frontend e API na mesma origem (um *rewrite* `/api/*` no Static
+  Site do Render). É mudança de infraestrutura e de `VITE_API_URL`/CORS, por isso
+  **não foi feita**; o ganho esperado na primeira visita é de uma ida e volta
+  (~0,2–0,5 s por requisição, medido). Documentado como opção, não como pendência.
+- **Privacidade: faltam exportação, anonimização, retenção e consentimento.**
+  Ver [`docs/privacidade-lgpd.md`](docs/privacidade-lgpd.md), que explica por que
+  foram deixados para uma fase própria e o que depende da terapeuta decidir.
+- **Sem lint.** O projeto não tem ESLint/Prettier configurados; o CI roda
+  TypeScript estrito, testes e build. Introduzir lint seria uma decisão de estilo
+  a tomar, não um conserto.
+- **Teste de contraste e trap de Tab dependem do navegador.** O axe automatizado roda
+  no jsdom (sem layout). Ambos foram conferidos no navegador real na auditoria.
 - **Testes E2E de navegador.** A validação de fluxo foi feita manualmente no
   navegador e por testes de integração de API e de componente. Não há suíte
   Playwright/Cypress.
