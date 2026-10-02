@@ -20,6 +20,12 @@ class CorsConfigTest {
     }
 
     @Test
+    void identificadorDaRequisicaoPodeSerLidoPelaTela() {
+        assertThat(configuracao(List.of("https://app.exemplo.test")).getExposedHeaders())
+                .containsExactly("X-Request-Id");
+    }
+
+    @Test
     void origemContinuaRestrita() {
         CorsConfiguration config = configuracao(List.of("https://app.exemplo.test"));
 

@@ -117,6 +117,65 @@ class ClienteIntegrationTest extends com.terapia.api.support.IntegrationTestBase
     }
 
     @Test
+    void telefonesReaisSaoAceitos() throws Exception {
+        for (String telefone : new String[] {
+                "(11) 98888-1234", "11988881234", "+55 11 98888-1234", "(21) 3333-4444", "0800 123 4567", ""}) {
+            mockMvc.perform(post("/api/clientes")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("nome", "Ana", "telefone", telefone))))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    @Test
+    void telefoneInvalidoRetorna400() throws Exception {
+        for (String telefone : new String[] {"abc", "123", "(11) 9999-xxxx", "1234567", "1234567890123456"}) {
+            mockMvc.perform(post("/api/clientes")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("nome", "Ana", "telefone", telefone))))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.details[0]").value(org.hamcrest.Matchers.containsString("Telefone inválido")));
+        }
+    }
+
+    @Test
+    void nascimentoNoFuturoRetorna400ENoPassadoFunciona() throws Exception {
+        mockMvc.perform(post("/api/clientes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("nome", "Ana", "dataNascimento", "2999-01-01"))))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(post("/api/clientes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("nome", "Ana", "dataNascimento", "1940-05-17"))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void nomesComAcentosEApostrofoContinuamValidos() throws Exception {
+        mockMvc.perform(post("/api/clientes")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("nome", "Maria José D'Ávila-Nascimento"))))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void clientesHomonimosNaoSaoBloqueados() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            mockMvc.perform(post("/api/clientes")
+                            .header("Authorization", "Bearer " + token)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(Map.of("nome", "Ana Souza"))))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    @Test
     void cadastrarComTipoAtendimentoInvalidoRetorna400() throws Exception {
         String body = "{\"nome\": \"Teste\", \"tipoAtendimento\": \"INVALIDO\"}";
 
