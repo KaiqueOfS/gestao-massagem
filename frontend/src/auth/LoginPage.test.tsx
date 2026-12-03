@@ -41,7 +41,7 @@ describe('LoginPage', () => {
     return render(
       <MemoryRouter
         initialEntries={[{ pathname: '/login', state: estado }]}
-        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+
       >
         <ProvedorDeAutenticacao>
           <Routes>
