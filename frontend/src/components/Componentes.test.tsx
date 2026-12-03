@@ -199,7 +199,7 @@ describe('Avisos e navegação', () => {
 
   it('aviso com acao sai ao trocar de tela; aviso simples permanece', async () => {
     render(
-      <MemoryRouter initialEntries={['/agenda']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/agenda']}>
         <ProvedorDeAvisos>
           <Routes>
             <Route path="/agenda" element={<TelaComAviso />} />

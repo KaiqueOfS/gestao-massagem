@@ -79,7 +79,7 @@ describe('concluir sessao', () => {
 
   function montar() {
     return render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <ProvedorDeAvisos>
           <AgendaPage />
         </ProvedorDeAvisos>

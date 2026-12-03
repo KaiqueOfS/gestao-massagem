@@ -66,7 +66,7 @@ describe('FaturamentoPage: competencia e data de pagamento', () => {
 
   function montar() {
     return render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <ProvedorDeAvisos>
           <FaturamentoPage />
         </ProvedorDeAvisos>
@@ -146,7 +146,7 @@ describe('ClienteDetalhePage: carregamento', () => {
 
   function montar() {
     return render(
-      <MemoryRouter initialEntries={['/clientes/c1']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/clientes/c1']}>
         <ProvedorDeAvisos>
           <Routes>
             <Route path="/clientes/:id" element={<ClienteDetalhePage />} />
