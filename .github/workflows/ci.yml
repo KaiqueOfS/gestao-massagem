@@ -2,7 +2,7 @@
 #
 # O que este pipeline FAZ: compilar, testar (backend com Postgres real e frontend)
 # e gerar os artefatos de build. O que ele NÃO faz, de propósito: publicar. O
-# deploy no Render continua um passo manual e consciente (ver README, "Deploy").
+# deploy no Render continua um passo manual e consciente (ver docs/deploy.md).
 #
 # Se este pipeline falhar, não publique.
 

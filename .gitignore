@@ -33,3 +33,6 @@ Thumbs.db
 *.bak
 *.sqlite
 *.db
+
+# Configurações locais do Claude Code
+.claude/
