@@ -82,7 +82,7 @@ describe('fluxo do dia', () => {
 
   function montar(pagina: JSX.Element) {
     render(
-      <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter>
         <ProvedorDeAvisos>{pagina}</ProvedorDeAvisos>
       </MemoryRouter>,
     );

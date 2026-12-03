@@ -53,7 +53,7 @@ describe('navegacao e autenticacao', () => {
 
   it('rota protegida sem sessao redireciona para o login', async () => {
     render(
-      <MemoryRouter initialEntries={['/faturamento']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/faturamento']}>
         <App />
       </MemoryRouter>,
     );
@@ -67,7 +67,7 @@ describe('navegacao e autenticacao', () => {
     );
 
     render(
-      <MemoryRouter initialEntries={['/login']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/login']}>
         <App />
       </MemoryRouter>,
     );
@@ -95,7 +95,7 @@ describe('navegacao e autenticacao', () => {
     );
 
     render(
-      <MemoryRouter initialEntries={['/login']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/login']}>
         <App />
       </MemoryRouter>,
     );
@@ -119,7 +119,7 @@ describe('navegacao e autenticacao', () => {
     );
 
     render(
-      <MemoryRouter initialEntries={['/login']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/login']}>
         <App />
       </MemoryRouter>,
     );
@@ -148,7 +148,7 @@ describe('navegacao e autenticacao', () => {
     );
 
     render(
-      <MemoryRouter initialEntries={['/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
@@ -177,7 +177,7 @@ describe('navegacao e autenticacao', () => {
     rotas.set('/api/auth/refresh', () => json({ message: 'refresh revogado' }, 401));
 
     render(
-      <MemoryRouter initialEntries={['/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
@@ -201,7 +201,7 @@ describe('navegacao e autenticacao', () => {
     );
 
     render(
-      <MemoryRouter initialEntries={['/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
@@ -216,7 +216,7 @@ describe('navegacao e autenticacao', () => {
       JSON.stringify({ accessToken: 'token', refreshToken: 'refresh', nome: 'Ana', email: 'e@e.com' }),
     );
     render(
-      <MemoryRouter initialEntries={['/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
@@ -336,7 +336,7 @@ describe('logout', () => {
       JSON.stringify({ accessToken: 'token', refreshToken: 'refresh', nome: 'Ana', email: 'e@e.com' }),
     );
     render(
-      <MemoryRouter initialEntries={['/']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+      <MemoryRouter initialEntries={['/']}>
         <App />
       </MemoryRouter>,
     );
