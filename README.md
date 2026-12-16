@@ -8,6 +8,16 @@
 Sistema de gestão para terapeuta autônoma: agenda, clientes, prontuário, plano
 terapêutico e faturamento — com assistência opcional de IA no registro clínico.
 
+## Telas
+
+Capturas de um ambiente local, com dados inventados.
+
+![Agenda: calendário do mês e sessões do dia](docs/screenshots/agenda.png)
+
+![Prontuário da sessão, com a anotação da sessão anterior](docs/screenshots/prontuario.png)
+
+![Plano terapêutico vigente da cliente](docs/screenshots/plano.png)
+
 A regra que orienta o produto:
 
 > **A IA sugere. A terapeuta decide.**
