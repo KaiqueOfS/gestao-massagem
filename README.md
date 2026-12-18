@@ -44,6 +44,7 @@ editado depois; se foi, desfazer é recusado para não apagar o texto dela.
 - [Segurança](docs/seguranca.md)
 - [Assistência por IA](docs/ia.md)
 - [Deploy](docs/deploy.md)
+- [Demonstração pública (perfil demo)](docs/demo.md)
 - [Operação, backup e observabilidade](docs/operacao.md)
 - [Privacidade e LGPD (visão técnica)](docs/privacidade-lgpd.md)
 - [Limitações conhecidas](#limitações-conhecidas)
