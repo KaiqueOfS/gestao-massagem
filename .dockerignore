@@ -1,0 +1,29 @@
+# Contexto do build da imagem de demonstracao (Dockerfile.demo), que e a raiz do
+# repositorio. A imagem de producao tem o contexto em terapiaAPI/, com o
+# .dockerignore proprio dela.
+#
+# So frontend/ e terapiaAPI/{pom.xml,src} entram na imagem. O resto fica de fora
+# para o build ser rapido e para nada local (segredo, dependencia, historico do
+# Git) ir parar numa camada da imagem.
+
+.git
+.github
+.claude
+.idea
+.vscode
+docs
+
+# Dependencias e saidas de build da maquina local: a imagem as gera de novo.
+**/node_modules
+**/target
+**/dist
+# Um static/ gerado localmente nao pode se misturar com o que o build produz.
+terapiaAPI/src/main/resources/static
+
+# Segredos: um .env local nunca entra numa imagem.
+**/.env
+**/.env.*
+!**/.env.example
+
+**/*.log
+**/.DS_Store
