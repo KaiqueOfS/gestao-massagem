@@ -1,0 +1,77 @@
+# Perfil de demonstracao publica: ative com SPRING_PROFILES_ACTIVE=demo
+#
+# Nada aqui e persistido. O banco e H2 EM MEMORIA: a cada reinicio tudo some e o
+# DemoSeeder recria a conta demo com dados 100% ficticios. Nunca use este perfil
+# com dados reais.
+#
+# Como em producao, nenhum segredo tem valor padrao: sem JWT_SECRET e sem
+# DEMO_PASSWORD a aplicacao nao sobe e diz qual falta. Nada fica no codigo.
+#
+# O que este perfil NAO tem, por ser H2 e nao Postgres (ver docs/demo.md):
+# as migrations do Flyway (usam recursos exclusivos do Postgres), o lock
+# consultivo da agenda e a restricao de exclusao de horarios. A checagem de
+# conflito de horario do AgendamentoService continua valendo.
+
+spring:
+  datasource:
+    # O INIT registra, em cada conexao, um substituto de pg_advisory_xact_lock
+    # (AgendamentoRepository.travarAgenda), que o H2 nao conhece. O banco da
+    # demo e de um unico processo e sem escrita concorrente relevante, entao o
+    # substituto nao trava nada (ver FuncoesH2Demo).
+    url: 'jdbc:h2:mem:terapia_demo;DB_CLOSE_DELAY=-1;INIT=CREATE ALIAS IF NOT EXISTS PG_ADVISORY_XACT_LOCK FOR "com.terapia.api.demo.FuncoesH2Demo.pgAdvisoryXactLock"'
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ""
+    hikari:
+      # Planos gratuitos costumam ter ~512 MB: poucas conexoes bastam.
+      maximum-pool-size: 3
+
+  jpa:
+    hibernate:
+      # O schema vem das entidades, a cada subida. SO e seguro porque a
+      # ValidacaoDeDemo recusa subir se a URL nao for H2 em memoria: com
+      # "create" apontado para um Postgres real, as tabelas seriam apagadas.
+      ddl-auto: create
+
+  flyway:
+    # As migrations V1..V16 usam gen_random_uuid(), indice unico parcial e
+    # EXCLUDE USING gist: o H2 nao roda nada disso.
+    enabled: false
+
+  h2:
+    console:
+      enabled: false
+
+jwt:
+  # Sem padrao, como em producao. Gere com: openssl rand -base64 48
+  secret: ${JWT_SECRET}
+
+app:
+  cors:
+    # Front e API saem do mesmo endereco (ver Dockerfile.demo), entao CORS nao e
+    # necessario. Atras de um proxy HTTPS, defina CORS_ALLOWED_ORIGINS com o
+    # endereco publico da demo.
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:8082}
+  login:
+    # Hospedagem tipica da demo (Render): um proxy a frente da API. Sem isto
+    # todos os visitantes teriam o IP do proxy e dividiriam o mesmo limite de
+    # tentativas de login. Ver IpDoCliente.
+    proxies-confiaveis: ${LOGIN_PROXIES_CONFIAVEIS:1}
+  demo:
+    nome: ${DEMO_NOME:Terapeuta Demonstração}
+    email: ${DEMO_EMAIL:demo@example.com}
+    # Sem padrao: vem do ambiente e nunca do codigo.
+    senha: ${DEMO_PASSWORD}
+
+ia:
+  # Demo publica nao chama servico externo: qualquer visitante gastaria a cota
+  # da chave. O valor aqui vence o ANTHROPIC_API_KEY / GROQ_API_KEY do ambiente.
+  api-key: ""
+  groq:
+    api-key: ""
+
+logging:
+  level:
+    root: WARN
+    com.terapia.api: ${LOG_LEVEL:INFO}
+    org.hibernate.orm.jdbc.bind: WARN

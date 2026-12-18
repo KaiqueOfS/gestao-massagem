@@ -5,6 +5,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
@@ -16,8 +17,13 @@ import org.springframework.stereotype.Component;
  * e gerado em tempo de execucao a partir de ADMIN_BOOTSTRAP_PASSWORD.
  *
  * Variaveis: ADMIN_BOOTSTRAP_EMAIL, ADMIN_BOOTSTRAP_PASSWORD.
+ *
+ * Nao existe no perfil demo: la a unica conta e a da demonstracao, criada pelo
+ * DemoSeeder. Sem isto, uma ADMIN_BOOTSTRAP_* esquecida no ambiente da demo
+ * criaria uma segunda conta, com senha que nao e a da demo.
  */
 @Component
+@Profile("!demo")
 public class UsuarioBootstrapRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(UsuarioBootstrapRunner.class);

@@ -17,6 +17,8 @@ target/
 dist/
 node_modules/
 coverage/
+# Frontend buildado para dentro do jar (Dockerfile.demo, perfil demo). Gerado.
+terapiaAPI/src/main/resources/static/
 *.class
 
 .DS_Store
