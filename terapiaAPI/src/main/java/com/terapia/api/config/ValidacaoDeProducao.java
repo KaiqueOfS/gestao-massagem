@@ -26,8 +26,11 @@ public class ValidacaoDeProducao {
 
     private static final String PERFIL_PRODUCAO = "prod";
 
-    /** Valores presentes no repositorio; servem para desenvolvimento e nada mais. */
-    private static final String SECRET_DE_DESENVOLVIMENTO =
+    /**
+     * Valores presentes no repositorio; servem para desenvolvimento e nada mais.
+     * Visivel no pacote: a ValidacaoDeDemo recusa o mesmo valor.
+     */
+    static final String SECRET_DE_DESENVOLVIMENTO =
             "terapia-dev-secret-troque-isto-em-producao-1234567890";
     private static final String SENHA_BANCO_DE_DESENVOLVIMENTO = "terapia_dev_only";
 
